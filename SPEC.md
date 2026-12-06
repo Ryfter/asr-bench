@@ -226,6 +226,9 @@ v0.3 adds:
   mirroring guarantees Codex/Gemini/Claude start from identical project state.
   Substantive changes to one must be propagated to the other. Reference PDFs and
   the local `.claude/` tooling dir are gitignored (copyright / local-only).
+- **2026-11-30** — Supersedes the 2026-06-07 mirror: `AGENTS.md` is the single agent
+  guide and `CLAUDE.md` is removed. Claude Code now reads `AGENTS.md` natively (v2.1.277+),
+  and a `CLAUDE.md` would stop it from doing so. One file, no sync to drift.
 - **2026-06-07 (v0.3.5)** — Shipped a polish batch (branch `feat/v0.3.5`, merged
   to main). **(B1)** packaging via `pyproject.toml` with an `asr-bench` console
   entry point — chose a **flat `py-modules` layout** over a package dir so

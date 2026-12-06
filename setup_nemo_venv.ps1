@@ -46,7 +46,7 @@ if ($CudaIndex -ne "cpu") {
 }
 
 Write-Host ""
-Write-Host "Recording the installed version triple (record this in CLAUDE.md/SPEC.md)..."
+Write-Host "Recording the installed version triple (record this in AGENTS.md/SPEC.md)..."
 .\.venv-nemo\Scripts\python.exe -c "import torch, nemo; print('torch', torch.__version__, '| nemo', nemo.__version__)"
 
 Write-Host ""

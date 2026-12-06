@@ -40,7 +40,7 @@ if ($CudaIndex -ne "cpu") {
 }
 
 Write-Host ""
-Write-Host "Recording the installed version triple (record this in CLAUDE.md/SPEC.md)..."
+Write-Host "Recording the installed version triple (record this in AGENTS.md/SPEC.md)..."
 .\.venv-hf\Scripts\python.exe -c "import torch, transformers; print('torch', torch.__version__, '| transformers', transformers.__version__)"
 
 Write-Host ""
