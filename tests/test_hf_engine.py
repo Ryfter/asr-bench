@@ -17,12 +17,16 @@ def test_wav2vec2_writes_vtt_and_scores(tmp_path, monkeypatch):
                      {"start": 2.0, "end": 4.0, "text": "hi back"}],
         "words": [{"word": "hello", "start": 0.0, "end": 0.5}],
         "transcribe_sec": 1.0, "vram_peak_bytes": 1_500_000_000, "language": "en"})
-    monkeypatch.setattr(hf_mod, "make_hf_adapter", lambda cfg: FakeHFAdapter(canned))
-    monkeypatch.setattr("engines.base._audio_duration_sec", lambda p: 4.0)
     entry = asr_bench.resolve_model_entry("wav2vec2-large-960h")
-    mr = HFTransformersEngine().run(entry, [Pair(audio=audio, reference=ref)], _cfg())
+    # 9.0 cannot come from the canned segment end (4.0). Patching
+    # engines.base._audio_duration_sec does not change this — 213e86e.
+    mr = HFTransformersEngine(
+        adapter_factory=lambda cfg: FakeHFAdapter(canned),
+        duration_fn=lambda p: 9.0,
+    ).run(entry, [Pair(audio=audio, reference=ref)], _cfg())
     assert mr.engine == "hf" and len(mr.clips) == 1
     c = mr.clips[0]
+    assert c.audio_sec == 9.0
     assert abs(c.wer) < 1e-9
     assert c.vram_peak_bytes == 1_500_000_000
     assert c.cue_count == 2 and c.vtt_path is not None
@@ -37,8 +41,7 @@ def test_all_clips_failed_sets_note(tmp_path, monkeypatch):
     class Boom(hf_mod.HFAdapter):
         name = "boom"
         def transcribe(self, *a, **k): raise RuntimeError("kaboom")
-    monkeypatch.setattr(hf_mod, "make_hf_adapter", lambda cfg: Boom())
-    mr = HFTransformersEngine().run(
+    mr = HFTransformersEngine(adapter_factory=lambda cfg: Boom()).run(
         asr_bench.resolve_model_entry("wav2vec2-large-960h"),
         [Pair(audio=audio, reference=ref)], _cfg())
     assert mr.clips == [] and "ALL CLIPS FAILED" in mr.notes
