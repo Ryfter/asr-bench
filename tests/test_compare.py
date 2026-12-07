@@ -422,6 +422,45 @@ def test_compare_surfaces_cer_metric():
     assert "CER%" in md
 
 
+def _unescaped_columns(line: str) -> int:
+    import re
+    return len(re.split(r"(?<!\\)\|", line))
+
+
+def test_compare_escapes_pipes_in_model_and_clip_names():
+    """cf18f77 escaped asr_bench tables only. compare still split on '|'."""
+    report = {
+        "mode": "delta",
+        "runs": [{"label": "old", "corpus": "c"}, {"label": "new", "corpus": "c"}],
+        "metrics": ["wer"],
+        "warnings": [],
+        "per_clip": True,
+        "models": [{
+            "display": "Mod|One",
+            "status": "both",
+            "values": {"wer": [0.10, 0.20]},
+            "deltas": {"wer": 0.10},
+            "clip_order": ["lec|a.mp4"],
+            "clips": {
+                "lec|a.mp4": {
+                    "values": {"wer": [0.10, 0.20], "der": [None, None]},
+                    "deltas": {"wer": 0.10},
+                },
+            },
+        }],
+    }
+    md = asr_compare.render_comparison_markdown(report)
+    data_rows = [line for line in md.splitlines() if "Mod\\" in line or "lec\\" in line]
+    assert data_rows
+    for line in data_rows:
+        assert "\\|" in line
+        header = next(h for h in md.splitlines() if h.startswith("| Model") or h.startswith("| Clip"))
+        # each data row matches the header that shares its first column label's table
+        assert _unescaped_columns(line) == _unescaped_columns(
+            "| Model | Status | WER% |" if line.startswith("| Mod") else "| Clip | WER% | DER% |"
+        )
+
+
 def test_compare_cer_absent_renders_dash_for_old_sidecar():
     old_model = {"model_id": "m", "display": "M",
                  "aggregates": {"avg_wer": 0.10, "avg_mer": 0.09, "avg_wil": 0.12,

@@ -120,8 +120,10 @@ def test_rescore_against_reference_recomputes_metrics():
         notes="", disk_bytes=None, load_sec=0, clips=[c1],
     )
     ref_cues_by_clip = {"L.mp4": [asr_bench.Cue(0, 10, "the cat sat")]}
+    c1.cer = 0.99
     rescored = asr_bench.rescore_against_reference([m1], ref_cues_by_clip)
     assert abs(rescored[0].clips[0].wer) < 1e-9   # perfect match -> 0 WER
+    assert abs(rescored[0].clips[0].cer) < 1e-9   # 968a201 added cer; rescore left it stale
 
 
 def test_rescore_does_not_mutate_original():
@@ -148,8 +150,10 @@ def test_rescore_unmatched_clip_is_nan():
         model_id="a", display="A", fw_name="a", params="1", developer="d", languages="en",
         notes="", disk_bytes=None, load_sec=0, clips=[c1],
     )
+    c1.cer = 0.5
     rescored = asr_bench.rescore_against_reference([m1], {})  # no ref for L.mp4
     assert math.isnan(rescored[0].clips[0].wer)
+    assert math.isnan(rescored[0].clips[0].cer)
 
 
 def test_render_fused_rescore_table_labeled_biased():
@@ -162,9 +166,15 @@ def test_render_fused_rescore_table_labeled_biased():
         model_id="a", display="A", fw_name="a", params="1", developer="d", languages="en",
         notes="", disk_bytes=None, load_sec=0, clips=[c1],
     )
+    m1.display = "Mod|A"
     md = asr_bench.render_fused_rescore_table([m1])
     assert "fused verbatim consensus" in md.lower()
     assert "biased" in md.lower()
+    row = next(line for line in md.splitlines() if "Mod\\" in line)
+    assert "Mod\\|A" in row
+    import re
+    split = re.compile(r"(?<!\\)\|")
+    assert len(split.split(row)) == len(split.split("| Model | WER% | MER% | WIL% |"))
 
 
 def test_verbatim_windows_do_not_duplicate_cue_text():

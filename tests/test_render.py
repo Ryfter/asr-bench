@@ -252,6 +252,31 @@ def test_no_hallucination_section_when_clean():
     assert "Hallucination signals" not in md
 
 
+def _pipe_columns(line: str):
+    import re
+    return re.split(r"(?<!\\)\|", line)
+
+
+def test_cue_density_and_hallucination_rows_escape_pipes():
+    """cf18f77 escaped headline cells. These two sections still interpolated raw text."""
+    flagged = _whisper_result()
+    flagged.display = "Mod|A"
+    flagged.clips[0].audio = "lec|1.mp4"
+    flagged.clips[0].cue_count = 100
+    flagged.clips[0].repeat_coverage = 0.8
+    flagged.clips[0].compression_ratio = 1.0
+    other = _nim_result()
+    other.clips[0].audio = "lec|1.mp4"
+    other.clips[0].cue_count = 10
+    md = asr_bench.render_markdown([flagged, other], Path("."), _args(), "proxy")
+    cue = next(line for line in md.splitlines() if "Mod\\|A" in line and "10.00" in line)
+    hall = next(line for line in md.splitlines() if "Mod\\|A" in line and "repetition" in line)
+    cue_header = "| Model | Clip | Cue count | × median of others |"
+    hall_header = "| Model | Clip | Repeat cov % | Compression | Insertion rate | Note |"
+    assert len(_pipe_columns(cue)) == len(_pipe_columns(cue_header))
+    assert len(_pipe_columns(hall)) == len(_pipe_columns(hall_header))
+
+
 def test_hallucination_insertion_burst_note():
     r = _whisper_result()
     c = r.clips[0]
