@@ -22,12 +22,8 @@ import math
 import os
 import re
 import shutil
-import statistics
 import sys
 import subprocess
-import threading
-import time
-import importlib.util
 import urllib.request
 
 # Windows console defaults to cp1252 and chokes on most non-ASCII glyphs.
@@ -94,7 +90,7 @@ from pathlib import Path  # noqa: E402
 
 _add_nvidia_dll_directories()
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 # Path is imported earlier above for _add_nvidia_dll_directories — already in scope.
@@ -1397,8 +1393,8 @@ def render_markdown(
     lines.append("")
     lines.append(f"- Command: `{_reproducibility_command(args, corpus_path, results)}`")
     lines.append(f"- VAD filter: {'on (Silero VAD pre-segments audio — prevents the Whisper-Large 1-second-cue decoder lock)' if args.vad_filter else 'off (--no-vad-filter)'}")
-    lines.append(f"- Reference normalization: lowercase, strip punctuation (keep apostrophes), collapse whitespace.")
-    lines.append(f"- WER computed via [jiwer](https://github.com/jitsi/jiwer).")
+    lines.append("- Reference normalization: lowercase, strip punctuation (keep apostrophes), collapse whitespace.")
+    lines.append("- WER computed via [jiwer](https://github.com/jitsi/jiwer).")
     lines.append("- **MER** (match error rate) and **WIL** (word information lost) are the bounded-[0,1] measures from Morris, Maier & Green (2004); both derive from the same H/S/D/I alignment as WER. S/D/I in the per-clip table are raw substitution/deletion/insertion counts.")
     if any(c.reference_origin in {"panopto-asr", "asr-generic"} for r in results for c in r.clips):
         lines.append(

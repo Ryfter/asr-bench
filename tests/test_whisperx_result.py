@@ -43,7 +43,7 @@ def test_clipresult_speaker_fields_default():
     )
     assert c.speaker_segments == []
     assert c.num_speakers == 0
-    import math; assert math.isnan(c.der)
+    assert math.isnan(c.der)
 
 
 def test_runconfig_whisperx_fields_default():
