@@ -1,4 +1,3 @@
-import math
 import asr_bench
 import engines.whisperx
 from asr_bench import RunConfig, Pair, WhisperXResult

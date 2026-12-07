@@ -15,7 +15,18 @@ import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Protocol, Tuple
+
+
+class TimestampedResult(Protocol):
+    """A transcript with timed segments and words.
+
+    write_whisperx_vtt and write_words_sidecar used to annotate WhisperXResult,
+    which is not defined in this module (F821 since 340f364 moved the writers
+    here). WhisperXResult, NeMoResult, and HFResult all satisfy this shape.
+    """
+    segments: List[Dict]
+    words: List[Dict]
 
 
 # ---- Optional VRAM tracking via NVIDIA NVML ---------------------------------
@@ -321,7 +332,7 @@ def write_whisper_vtt(audio_path: Path, model_label: str, segments: List[Tuple[f
     return out
 
 
-def write_whisperx_vtt(audio_path: Path, model_label: str, result: "WhisperXResult") -> Path:
+def write_whisperx_vtt(audio_path: Path, model_label: str, result: TimestampedResult) -> Path:
     """WebVTT with speaker-prefixed cues (e.g. 'SPEAKER_00: text'). Named like the
     other engines' VTTs: <base>_Captions_<Model>.vtt."""
     safe_model = re.sub(r"[^A-Za-z0-9._-]+", "-", model_label).strip("-")
@@ -344,7 +355,7 @@ def write_whisperx_vtt(audio_path: Path, model_label: str, result: "WhisperXResu
     return out
 
 
-def write_words_sidecar(audio_path: Path, model_label: str, result: "WhisperXResult") -> Path:
+def write_words_sidecar(audio_path: Path, model_label: str, result: TimestampedResult) -> Path:
     """Write word-level timestamps (and speaker, if present) to a JSON sidecar."""
     safe_model = re.sub(r"[^A-Za-z0-9._-]+", "-", model_label).strip("-")
     out = audio_path.parent / f"{_fused_base(audio_path)}_Words_{safe_model}.json"

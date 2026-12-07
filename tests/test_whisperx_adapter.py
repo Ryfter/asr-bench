@@ -12,14 +12,14 @@ def test_fake_adapter_returns_result():
 
 
 def test_make_adapter_prefers_inprocess_when_torch(monkeypatch):
-    monkeypatch.setattr(asr_bench.importlib.util, "find_spec",
+    monkeypatch.setattr(engines.whisperx.importlib.util, "find_spec",
                         lambda name: object() if name == "torch" else None)
     a = asr_bench.make_whisperx_adapter(RunConfig(device="cpu", compute_type="int8"))
     assert isinstance(a, asr_bench.InProcessWhisperX)
 
 
 def test_make_adapter_subprocess_when_no_torch_but_venv(monkeypatch, tmp_path):
-    monkeypatch.setattr(asr_bench.importlib.util, "find_spec", lambda name: None)
+    monkeypatch.setattr(engines.whisperx.importlib.util, "find_spec", lambda name: None)
     py = tmp_path / "python.exe"; py.write_bytes(b"x")
     a = asr_bench.make_whisperx_adapter(RunConfig(device="cpu", compute_type="int8",
                                                   whisperx_python=str(py)))
@@ -28,7 +28,7 @@ def test_make_adapter_subprocess_when_no_torch_but_venv(monkeypatch, tmp_path):
 
 
 def test_make_adapter_errors_when_neither(monkeypatch):
-    monkeypatch.setattr(asr_bench.importlib.util, "find_spec", lambda name: None)
+    monkeypatch.setattr(engines.whisperx.importlib.util, "find_spec", lambda name: None)
     # Hermetic: a real ./.venv-whisperx on the dev box must not satisfy "neither".
     monkeypatch.setattr(engines.whisperx, "_default_whisperx_python", lambda: None)
     try:

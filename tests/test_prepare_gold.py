@@ -1,7 +1,5 @@
 """B2 — `prepare-gold` subcommand: convert VTT/SRT caption files into the plain
 .txt reference files asr-bench scores against. Pure (no torch)."""
-from pathlib import Path
-
 import asr_bench
 
 

@@ -349,7 +349,7 @@ Strips timing/cue numbers and joins cues into the plain `.txt` the scorer reads.
 - **Add a new WhisperX variant**: extend `MODELS` with `"engine": "whisperx"` and ensure the base model name (before `+whisperx`) maps to a valid faster-whisper model key.
 - **Add a new HF-transformers variant**: extend `MODELS` with `"engine": "hf"` + an `"hf_model"` key (the HuggingFace repo id), or use a `hf:<model>` ad-hoc id. Needs `.venv-hf`.
 - **Tests**: pytest suite under `tests/`. Run `python -m pytest`. 287 pass, 2 skipped (pyannote not installed in core venv — WhisperX diarization tests are subprocess-gated). The NeMo engine is unit-tested via fake adapters and **live-validated on the RTX 5090 (2026-06-07)**. The HF engine is unit-tested via fake adapters; its `run_hf` (transformers pipeline, CUDA) is **live-validation PENDING** on the RTX 5090.
-- **Linting**: none yet — follow the style already in `asr_bench.py`
+- **Linting**: `ruff check` (`[tool.ruff.lint]` in `pyproject.toml` selects F and E9). Do not add a second linter. Fix undefined names; do not silence F821.
 
 ## Hard rules
 
