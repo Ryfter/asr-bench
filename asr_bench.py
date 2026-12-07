@@ -139,6 +139,8 @@ from engines.nemo import (  # noqa: E402,F401
     make_nemo_adapter, _default_nemo_python, _nemo_runner_args, _NEMO_RUNNER_PATH,
     NeMoEngine,
 )
+from markdown_table import md_escape as _md_escape, md_row as _md_row  # noqa: E402
+from whisperx_runner import DEFAULT_DIARIZE_MODEL  # noqa: E402
 from engines.hf import (  # noqa: E402,F401
     HFResult, HFAdapter, FakeHFAdapter, SubprocessHF,
     make_hf_adapter, _default_hf_python, HFTransformersEngine,
@@ -456,17 +458,6 @@ def _disk_cell(result: "ModelResult") -> str:
     return "n/a" if result.disk_bytes is None else fmt_bytes(result.disk_bytes)
 
 
-def _md_escape(text: object) -> str:
-    """Escape characters that would break a Markdown table cell.
-
-    A literal `|` in a filename or model name would otherwise split the row into
-    extra columns; newlines would terminate it. Escape the pipe and flatten any
-    newlines so free text (clip names, model display, notes) is row-safe."""
-    return str(text).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
-
-
-
-
 # ---- Fusion -----------------------------------------------------------------
 _CONTEXT_GLOSSARY_HEADER_RE = re.compile(r"^#+\s*glossary\b", re.IGNORECASE | re.MULTILINE)
 
@@ -735,12 +726,12 @@ def rescore_against_reference(
         for c in r2.clips:
             ref_cues = reference_cues_by_clip.get(c.audio)
             if not ref_cues:
-                c.wer = c.mer = c.wil = float("nan")
+                c.wer = c.mer = c.wil = c.cer = float("nan")
                 continue
             ref_text = normalize_for_wer(" ".join(cu.text for cu in ref_cues))
             hyp_text = normalize_for_wer(c.hypothesis)
             m = compute_word_metrics(ref_text, hyp_text)
-            c.wer, c.mer, c.wil = m.wer, m.mer, m.wil
+            c.wer, c.mer, c.wil, c.cer = m.wer, m.mer, m.wil, m.cer
             c.hits, c.substitutions, c.deletions, c.insertions = (
                 m.hits, m.substitutions, m.deletions, m.insertions,
             )
@@ -764,7 +755,7 @@ def render_fused_rescore_table(results: List["ModelResult"]) -> str:
         wer = _fmt_pct(r.avg_wer) if r.clips else "—"
         mer = _fmt_pct(r.avg_mer) if r.clips else "—"
         wil = _fmt_pct(r.avg_wil) if r.clips else "—"
-        lines.append(f"| {r.display} | {wer} | {mer} | {wil} |")
+        lines.append(_md_row([r.display, wer, mer, wil]))
     lines.append("")
     return "\n".join(lines)
 
@@ -1300,7 +1291,7 @@ def render_markdown(
             lines.append("| Model | Clip | Cue count | × median of others |")
             lines.append("|---|---|---|---|")
             for model_display, clip_name, n, ratio in anomalies:
-                lines.append(f"| {model_display} | {clip_name} | {n} | {ratio:.2f}× |")
+                lines.append(_md_row([model_display, clip_name, n, f"{ratio:.2f}×"]))
             lines.append("")
 
     # ---- Hallucination signals (reference-free, per clip) ----
@@ -1339,10 +1330,10 @@ def render_markdown(
             if ins_rate is not None and ins_rate > HALLUCINATION_INSERTION_RATE:
                 reasons.append("insertion burst")
             note = ", ".join(reasons)
-            lines.append(
-                f"| {model_display} | {c.audio} | {c.repeat_coverage * 100:.1f} | "
-                f"{c.compression_ratio:.2f} | {ins_cell} | {note} |"
-            )
+            lines.append(_md_row([
+                model_display, c.audio, f"{c.repeat_coverage * 100:.1f}",
+                f"{c.compression_ratio:.2f}", ins_cell, note,
+            ]))
         lines.append("")
 
     # ---- Generated VTT files ----
@@ -1667,7 +1658,12 @@ def main() -> int:
             unknown.append(m)
     if unknown:
         print(f"ERROR: unknown models: {', '.join(unknown)}", file=sys.stderr)
-        print(f"Available: {', '.join(MODELS.keys())} (or ad-hoc 'nim:<riva-model-name>')", file=sys.stderr)
+        print(
+            f"Available: {', '.join(MODELS.keys())} "
+            "(or ad-hoc 'nim:<riva-model-name>', 'nemo:<model>', 'hf:<model>', "
+            "or '<size>+whisperx')",
+            file=sys.stderr,
+        )
         return 2
 
     # Pre-flight fusion setup (fail fast before the expensive benchmark run)
@@ -1698,7 +1694,7 @@ def main() -> int:
             args.hf_token or os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN")):
         print("WARNING: --diarize is on but no HF token found (--hf-token / HF_TOKEN). "
               "WhisperX will run alignment-only. Get a free token and accept the gated "
-              "pyannote/speaker-diarization-3.1 model to enable diarization.", file=sys.stderr)
+              f"{DEFAULT_DIARIZE_MODEL} model to enable diarization.", file=sys.stderr)
 
     # Pre-flight: NeMo models need a .venv-nemo (or --nemo-python). Skip just those
     # models (not the whole run) when absent, so Whisper/NIM models still benchmark.

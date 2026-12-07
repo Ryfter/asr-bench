@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from markdown_table import md_row
+
 SCHEMA_VERSION = 1
 
 # metric key -> rendering + direction-of-good. pct metrics are stored as fractions
@@ -232,7 +234,7 @@ def _render_delta(report: dict) -> List[str]:
                 mark = _delta_mark(k, d)
                 txt += f" ({_fmt_delta(k, d)}{(' ' + mark) if mark else ''})"
             cells.append(txt)
-        rows.append("| " + " | ".join(cells) + " |")
+        rows.append(md_row(cells))
     return rows
 
 
@@ -246,7 +248,7 @@ def _render_matrix(report: dict) -> List[str]:
         for k in metrics:
             cells = [m["display"], METRIC_META[k]["label"]]
             cells += [_fmt(k, m["values"][k][i]) for i in range(len(runs))]
-            rows.append("| " + " | ".join(cells) + " |")
+            rows.append(md_row(cells))
     return rows
 
 
@@ -276,7 +278,7 @@ def _render_per_clip(report: dict) -> List[str]:
                         mark = _delta_mark(k, d)
                         txt += f" ({_fmt_delta(k, d)}{(' ' + mark) if mark else ''})"
                     cells.append(txt)
-                out.append("| " + " | ".join(cells) + " |")
+                out.append(md_row(cells))
         else:
             head = ("| Clip | Metric | " + " | ".join(f"`{r['label']}`"
                                                       for r in runs) + " |")
@@ -287,7 +289,7 @@ def _render_per_clip(report: dict) -> List[str]:
                 for k in _CLIP_METRICS:
                     row = [name, METRIC_META[k]["label"]]
                     row += [_fmt(k, cell["values"][k][i]) for i in range(len(runs))]
-                    out.append("| " + " | ".join(row) + " |")
+                    out.append(md_row(row))
     return out
 
 
