@@ -33,6 +33,11 @@ def test_hf_runner_in_py_modules():
     assert "hf_runner" in mods
 
 
+def test_runner_json_in_py_modules():
+    mods = set(_pyproject()["tool"]["setuptools"]["py-modules"])
+    assert "runner_json" in mods
+
+
 def test_dynamic_version_sourced_from_module():
     data = _pyproject()
     assert "version" in data["project"].get("dynamic", [])
