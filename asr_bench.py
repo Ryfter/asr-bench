@@ -769,6 +769,20 @@ def render_fused_rescore_table(results: List["ModelResult"]) -> str:
     return "\n".join(lines)
 
 
+def first_result_with_clips(results: List["ModelResult"]) -> Optional["ModelResult"]:
+    """The clip axis for a run: the first model that actually produced clips.
+
+    A leading load-failure has clips=[] and a text-only row can lack VTT paths.
+    Using results[0] for counts, the per-clip tables, fusion, and the JSON
+    sidecar then reports zero clips and hides later models' VTT files (87d2ddb
+    added Canary-Qwen as a WER-only row that can sort first).
+    """
+    for result in results:
+        if result.clips:
+            return result
+    return results[0] if results else None
+
+
 def run_fusion_stage(
     results: List["ModelResult"],
     pairs: List["Pair"],
@@ -800,15 +814,16 @@ def run_fusion_stage(
     verbatim_ref_by_clip: Dict[str, List[Cue]] = {}
     pair_by_audio = {p.audio.name: p for p in pairs}
 
-    for clip_idx in range(len(results[0].clips) if results else 0):
-        audio_name = results[0].clips[clip_idx].audio
+    axis = first_result_with_clips(results)
+    for clip_idx in range(len(axis.clips) if axis else 0):
+        audio_name = axis.clips[clip_idx].audio
         pair = pair_by_audio.get(audio_name)
         if pair is None:
             continue
         audio_path = pair.audio
 
         sources: Dict[str, List[Cue]] = {}
-        duration = results[0].clips[clip_idx].audio_sec or 1.0
+        duration = axis.clips[clip_idx].audio_sec or 1.0
         for r in results:
             if clip_idx < len(r.clips) and r.clips[clip_idx].vtt_path:
                 vp = Path(r.clips[clip_idx].vtt_path)
@@ -1065,7 +1080,7 @@ def build_results_document(results: List["ModelResult"], *, corpus: Path,
     completed run. Secrets are omitted; NaN/Inf become null."""
     ref_quality = ("gold" if gold_label.replace("*", "").strip().lower().startswith("gold")
                    else "proxy")
-    first = results[0] if results else None
+    first = first_result_with_clips(results)
     fusion: Dict = {"ran": bool(getattr(args, "fuse", False))}
     if fusion["ran"]:
         fusion["profiles"] = (["verbatim", "kb"] if args.profile == "both"
@@ -1117,9 +1132,10 @@ def render_markdown(
 
     # Collect distinct reference-origin labels across all clips so we can surface
     # auto-detected proxies prominently if any are present.
+    axis = first_result_with_clips(results)
     ref_origins: Dict[str, int] = {}
-    if results:
-        for c in results[0].clips:
+    if axis:
+        for c in axis.clips:
             key = c.reference_label or "(unlabeled)"
             ref_origins[key] = ref_origins.get(key, 0) + 1
 
@@ -1134,9 +1150,9 @@ def render_markdown(
             lines.append(f"- **Reference origin (detected):** {label} — {count} clip(s)")
     lines.append(f"- **Device:** {args.device}")
     lines.append(f"- **Compute type:** {args.compute_type}")
-    lines.append(f"- **Clips:** {len(results[0].clips) if results else 0}")
-    if results:
-        total_audio_min = results[0].total_audio_sec / 60.0
+    lines.append(f"- **Clips:** {len(axis.clips) if axis else 0}")
+    if axis:
+        total_audio_min = axis.total_audio_sec / 60.0
         lines.append(f"- **Total audio:** {total_audio_min:.1f} min")
     lines.append(f"- **VRAM tracking:** {'on (NVML)' if _HAS_NVML else 'off — install nvidia-ml-py'}")
     lines.append("")
@@ -1202,14 +1218,14 @@ def render_markdown(
         lines.append("")
 
     # ---- Per-clip view: each clip first, with one row per model ----
-    if results and results[0].clips:
+    if axis and axis.clips:
         lines.append("## Per-clip view")
         lines.append("")
         lines.append("Each clip's table shows one row per model. Compare how the engines stack up on the *same* audio.")
         lines.append("")
-        clip_count = len(results[0].clips)
+        clip_count = len(axis.clips)
         for i in range(clip_count):
-            sample = results[0].clips[i]
+            sample = axis.clips[i]
             audio_min = sample.audio_sec / 60.0
             lines.append(f"### {sample.audio} — {audio_min:.1f} min")
             lines.append("")
@@ -1263,8 +1279,8 @@ def render_markdown(
     # ---- Cue-density anomaly detection ----
     # Flag (model, clip) pairs whose cue count is >= 1.5x the median across the OTHER models
     # on the same clip. Catches Whisper-Large-style 1-second-cue decoder lockups automatically.
-    if results and len(results) >= 2 and results[0].clips:
-        clip_count = len(results[0].clips)
+    if results and len(results) >= 2 and axis and axis.clips:
+        clip_count = len(axis.clips)
         anomalies: List[Tuple[str, str, int, float]] = []  # (model_display, clip_name, cues, ratio)
         for i in range(clip_count):
             counts_by_model: List[Tuple[ModelResult, int]] = [
@@ -1346,7 +1362,7 @@ def render_markdown(
         lines.append("")
 
     # ---- Generated VTT files ----
-    if results and any(c.vtt_path for c in results[0].clips):
+    if any(c.vtt_path for r in results for c in r.clips):
         lines.append("## Generated VTT outputs")
         lines.append("")
         lines.append("Each model writes a WebVTT caption file next to the source audio:")
@@ -1363,7 +1379,7 @@ def render_markdown(
         lines.append("")
 
     # ---- Optional alignment detail ----
-    if getattr(args, "show_alignment", False) and results and results[0].clips:
+    if getattr(args, "show_alignment", False) and axis and axis.clips:
         from jiwer import process_words, visualize_alignment
         blocks: List[str] = []
         for r in results:

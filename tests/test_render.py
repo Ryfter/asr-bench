@@ -252,6 +252,41 @@ def test_no_hallucination_section_when_clean():
     assert "Hallucination signals" not in md
 
 
+def _empty_model(model_id, display):
+    return asr_bench.ModelResult(
+        model_id=model_id, display=display, fw_name=model_id, params="—",
+        developer="x", languages="en", notes="load failed", disk_bytes=None,
+        load_sec=0.0, engine="nim", clips=[],
+    )
+
+
+def test_leading_failure_does_not_hide_later_clips():
+    """87d2ddb made a text-only / failed row able to sort first. results[0].clips
+    then zeroed the per-clip section and the clip count."""
+    failed = _empty_model("canary-nim", "Canary (NIM)")
+    ok = _whisper_result()
+    ok.clips[0].vtt_path = "lecture_Captions_Turbo.vtt"
+    md = asr_bench.render_markdown([failed, ok], Path("."), _args(), "proxy")
+    assert "## Per-clip view" in md
+    assert "- **Clips:** 1" in md
+    assert "- **Total audio:** 10.0 min" in md
+    assert "## Generated VTT outputs" in md
+    assert "lecture_Captions_Turbo.vtt" in md
+
+
+def test_text_only_first_model_still_lists_later_vtt():
+    """Canary-Qwen has clips and no vtt_path. The VTT section must not key off results[0]."""
+    canary = _whisper_result()
+    canary.model_id = "canary-qwen-2.5b"
+    canary.display = "Canary-Qwen"
+    canary.clips[0].vtt_path = None
+    turbo = _whisper_result()
+    turbo.clips[0].vtt_path = "lecture_Captions_Turbo.vtt"
+    md = asr_bench.render_markdown([canary, turbo], Path("."), _args(), "proxy")
+    assert "## Generated VTT outputs" in md
+    assert "lecture_Captions_Turbo.vtt" in md
+
+
 def test_hallucination_insertion_burst_note():
     r = _whisper_result()
     c = r.clips[0]
