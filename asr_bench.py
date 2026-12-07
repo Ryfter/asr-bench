@@ -13,7 +13,7 @@ See README.md for corpus layout. See SPEC.md for the v0.2/v0.3 roadmap.
 """
 from __future__ import annotations
 
-__version__ = "0.3.5"
+__version__ = "0.5.0"
 
 import argparse
 import copy
