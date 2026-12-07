@@ -14,13 +14,18 @@ All heavy imports (torch/nemo) are INSIDE functions so the torch-free helpers
 (arg parsing, JSON shaping) import cleanly anywhere for testing.
 """
 import argparse
-import json
 import os
-import subprocess
-import sys
-import tempfile
 import time
 from typing import List, Optional
+
+from runner_json import (
+    SAMPLE_RATE,
+    coerce_timestamp as _num,
+    emit_json_document,
+    ffmpeg_to_wav,
+    needs_wav_decode as _needs_decode,
+    peak_vram_bytes as _peak_vram_bytes,
+)
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -36,50 +41,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return ap
 
 
-_SAMPLE_RATE = 16000
-
-
-def _needs_decode(audio: str) -> bool:
-    """True unless the input is already a .wav. NeMo/lhotse reads .wav via
-    soundfile, but cannot open compressed containers (mp4/m4a/...) under
-    torchaudio >=2.11 -- torchaudio.io (the ffmpeg backend) was removed, so
-    lhotse's Recording.from_file raises ModuleNotFoundError. We decode anything
-    non-wav to a 16 kHz mono WAV up front."""
-    return not audio.lower().endswith(".wav")
+_SAMPLE_RATE = SAMPLE_RATE
 
 
 def _ffmpeg_to_wav(audio: str) -> str:
-    """Decode `audio` to a temp 16 kHz mono WAV via the ffmpeg CLI and return its
-    path (caller deletes it). Mirrors the WhisperX runner's self-contained decode
-    so nemo_runner accepts the same mp4/m4a corpus files the rest of asr-bench
-    does. Raises RuntimeError with a clear hint if ffmpeg is missing or fails."""
-    fd, wav = tempfile.mkstemp(suffix=".wav", prefix="nemo_")
-    os.close(fd)
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-           "-i", audio, "-ac", "1", "-ar", str(_SAMPLE_RATE), "-vn", wav]
-    try:
-        subprocess.run(cmd, check=True)
-    except FileNotFoundError:
-        os.path.exists(wav) and os.remove(wav)
-        raise RuntimeError(
-            "ffmpeg not found on PATH -- required to decode non-wav audio for NeMo "
-            "(torchaudio.io was removed in torchaudio >=2.11). Install ffmpeg or "
-            "pass a .wav file.")
-    except subprocess.CalledProcessError as e:
-        os.path.exists(wav) and os.remove(wav)
-        raise RuntimeError(f"ffmpeg failed to decode {audio!r}: exit {e.returncode}")
-    return wav
+    """Decode to a temp 16 kHz mono WAV. See runner_json.ffmpeg_to_wav."""
+    return ffmpeg_to_wav(audio, prefix="nemo_", engine_label="NeMo")
 
 
 def _looks_like_salm(model: str) -> bool:
     """Canary-Qwen is a Speech-LLM (SALM); everything else we ship is an ASRModel."""
     return "canary-qwen" in model.lower()
-
-
-def _num(x) -> float:
-    """Coerce a timestamp to float, treating a missing (None) value as 0.0 so a
-    segment/word with absent timing keeps its text rather than crashing the run."""
-    return float(x) if x is not None else 0.0
 
 
 def _segments_to_json(segments) -> List[dict]:
@@ -107,15 +79,6 @@ def _words_to_json(words) -> List[dict]:
             end = getattr(w, "end", None)
         out.append({"word": word, "start": _num(start), "end": _num(end)})
     return out
-
-
-def _peak_vram_bytes(torch_mod, device: str) -> Optional[int]:
-    try:
-        if device == "cuda" and torch_mod.cuda.is_available():
-            return int(torch_mod.cuda.max_memory_allocated())
-    except Exception:
-        pass
-    return None
 
 
 def run_nemo(audio: str, model: str, device: str, language: str = "en",
@@ -200,26 +163,9 @@ def run_nemo(audio: str, model: str, device: str, language: str = "en",
 
 def main() -> int:
     ns = build_arg_parser().parse_args()
-    # Contract: a SINGLE JSON document on stdout. NeMo/Lightning/HF emit progress
-    # + logging there, so route everything to stderr during processing and
-    # restore real stdout only for the final JSON (two levels, mirroring
-    # whisperx_runner.py).
-    saved_stdout = sys.stdout
-    sys.stdout.flush()
-    saved_stdout_fd = os.dup(1)
-    os.dup2(2, 1)
-    sys.stdout = sys.stderr
-    try:
-        out = run_nemo(
-            audio=ns.audio, model=ns.model, device=ns.device, language=ns.language,
-            chunk_len_secs=ns.chunk_len_secs, max_new_tokens=ns.max_new_tokens)
-    finally:
-        sys.stderr.flush()
-        os.dup2(saved_stdout_fd, 1)
-        os.close(saved_stdout_fd)
-        sys.stdout = saved_stdout
-    sys.stdout.write(json.dumps(out, ensure_ascii=False))
-    sys.stdout.flush()
+    emit_json_document(lambda: run_nemo(
+        audio=ns.audio, model=ns.model, device=ns.device, language=ns.language,
+        chunk_len_secs=ns.chunk_len_secs, max_new_tokens=ns.max_new_tokens))
     return 0
 
 

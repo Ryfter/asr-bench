@@ -28,6 +28,15 @@ if ($CudaIndex -eq "cpu") {
 Write-Host ""
 Write-Host "Verifying CUDA in the venv..."
 .\.venv-whisperx\Scripts\python.exe -c "import torch; print('torch', torch.__version__, '| cuda', torch.cuda.is_available(), '|', (torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU only'))"
+if ($CudaIndex -ne "cpu") {
+    .\.venv-whisperx\Scripts\python.exe -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host ""
+        Write-Host "ERROR: torch.cuda.is_available() is False -- the CPU-only wheel got installed." -ForegroundColor Red
+        Write-Host "Delete .venv-whisperx and re-run; ensure the cu128 index URL was used." -ForegroundColor Red
+        exit 1
+    }
+}
 
 Write-Host ""
 Write-Host "Done. asr-bench auto-detects .venv-whisperx for the whisperx subprocess adapter."

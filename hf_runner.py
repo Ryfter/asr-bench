@@ -12,15 +12,18 @@ return_timestamps="word" + chunk_length_s handles long audio and yields per-word
 timestamps, from which we build segments. Heavy imports (torch/transformers) are
 INSIDE run_hf so the helpers import cleanly anywhere for testing."""
 import argparse
-import json
 import os
-import subprocess
-import sys
-import tempfile
 import time
 from typing import List, Optional
 
-_SAMPLE_RATE = 16000
+from runner_json import (
+    SAMPLE_RATE as _SAMPLE_RATE,
+    coerce_timestamp as _num,
+    emit_json_document,
+    ffmpeg_to_wav,
+    needs_wav_decode as _needs_decode,
+    peak_vram_bytes as _peak_vram_bytes,
+)
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -36,35 +39,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return ap
 
 
-def _needs_decode(audio: str) -> bool:
-    """True unless already a .wav. transformers/torchaudio cannot open mp4/m4a
-    under torchaudio >=2.11 (torchaudio.io removed); decode non-wav up front."""
-    return not audio.lower().endswith(".wav")
-
-
 def _ffmpeg_to_wav(audio: str) -> str:
-    """Decode to a temp 16 kHz mono WAV via ffmpeg CLI; caller deletes it.
-    Mirrors nemo_runner._ffmpeg_to_wav."""
-    fd, wav = tempfile.mkstemp(suffix=".wav", prefix="hf_")
-    os.close(fd)
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-           "-i", audio, "-ac", "1", "-ar", str(_SAMPLE_RATE), "-vn", wav]
-    try:
-        subprocess.run(cmd, check=True)
-    except FileNotFoundError:
-        os.path.exists(wav) and os.remove(wav)
-        raise RuntimeError(
-            "ffmpeg not found on PATH -- required to decode non-wav audio for the "
-            "HF engine (torchaudio.io removed in torchaudio >=2.11). Install ffmpeg "
-            "or pass a .wav file.")
-    except subprocess.CalledProcessError as e:
-        os.path.exists(wav) and os.remove(wav)
-        raise RuntimeError(f"ffmpeg failed to decode {audio!r}: exit {e.returncode}")
-    return wav
-
-
-def _num(x) -> float:
-    return float(x) if x is not None else 0.0
+    """Decode to a temp 16 kHz mono WAV. See runner_json.ffmpeg_to_wav."""
+    return ffmpeg_to_wav(audio, prefix="hf_", engine_label="the HF engine")
 
 
 def _words_from_chunks(chunks) -> List[dict]:
@@ -100,15 +77,6 @@ def _flush(words: List[dict]) -> dict:
             "text": " ".join(w["word"] for w in words if w["word"]).strip()}
 
 
-def _peak_vram_bytes(torch_mod, device: str) -> Optional[int]:
-    try:
-        if device == "cuda" and torch_mod.cuda.is_available():
-            return int(torch_mod.cuda.max_memory_allocated())
-    except Exception:
-        pass
-    return None
-
-
 def run_hf(audio: str, model: str, device: str, language: str = "en",
            chunk_len_secs: float = 30.0, stride_len_secs: float = 5.0) -> dict:
     import torch
@@ -139,22 +107,9 @@ def run_hf(audio: str, model: str, device: str, language: str = "en",
 
 def main() -> int:
     ns = build_arg_parser().parse_args()
-    saved_stdout = sys.stdout
-    sys.stdout.flush()
-    saved_stdout_fd = os.dup(1)
-    os.dup2(2, 1)
-    sys.stdout = sys.stderr
-    try:
-        out = run_hf(audio=ns.audio, model=ns.model, device=ns.device,
-                     language=ns.language, chunk_len_secs=ns.chunk_len_secs,
-                     stride_len_secs=ns.stride_len_secs)
-    finally:
-        sys.stderr.flush()
-        os.dup2(saved_stdout_fd, 1)
-        os.close(saved_stdout_fd)
-        sys.stdout = saved_stdout
-    sys.stdout.write(json.dumps(out, ensure_ascii=False))
-    sys.stdout.flush()
+    emit_json_document(lambda: run_hf(
+        audio=ns.audio, model=ns.model, device=ns.device, language=ns.language,
+        chunk_len_secs=ns.chunk_len_secs, stride_len_secs=ns.stride_len_secs))
     return 0
 
 
