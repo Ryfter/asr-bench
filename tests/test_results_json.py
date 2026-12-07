@@ -262,6 +262,21 @@ def test_sidecar_clip_has_hallucination_fields():
     assert d["hallucination_suspect"] is True
 
 
+def test_sidecar_clip_count_ignores_a_leading_empty_model():
+    """A LOAD FAILED row with clips=[] must not zero clips_count / total_audio_sec."""
+    empty = asr_bench.ModelResult(
+        model_id="canary-nim", display="Canary (NIM)", fw_name="", params="—",
+        developer="NVIDIA", languages="en", notes="LOAD FAILED", disk_bytes=None,
+        load_sec=0.0, engine="nim", clips=[],
+    )
+    ok = _wx_result_with_nan()
+    doc = asr_bench.build_results_document(
+        [empty, ok], corpus=Path("/c"), cfg=_doc_cfg(), args=_doc_args(),
+        gold_label="proxy", pairs=[], report_path=Path("r.md"), generated_at="t")
+    assert doc["run"]["clips_count"] == 1
+    assert doc["run"]["total_audio_sec"] == ok.total_audio_sec
+
+
 def test_sidecar_model_has_hallucination_rate():
     import asr_bench
     clip = asr_bench.ClipResult(
