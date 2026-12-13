@@ -394,7 +394,7 @@ asr-bench/
 ├── asr_bench.py           ← the script
 ├── whisperx_runner.py     ← standalone subprocess for WhisperX runs
 ├── test-corpus/           ← bring-your-own (gitignored except README)
-└── report/                ← timestamped markdown outputs (gitignored)
+└── report/                ← timestamped markdown + HTML outputs (gitignored)
 ```
 
 ## Ground-truth strategy — read this before trusting the WER numbers

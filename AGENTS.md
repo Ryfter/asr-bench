@@ -4,7 +4,7 @@ This file is loaded automatically when Codex is opened at this path. Future sess
 
 ## Project purpose
 
-Independent benchmarking tool for local speech recognition models. CLI, markdown output. Built for educators and accessibility teams who need to pick an ASR engine for their actual content — not whatever was on a public leaderboard last year.
+Independent benchmarking tool for local speech recognition models. CLI; markdown, JSON and offline-HTML output. Built for educators and accessibility teams who need to pick an ASR engine for their actual content — not whatever was on a public leaderboard last year.
 
 **Split from canvas-toolchain on 2026-05-30** because the audience is broader than Canvas LMS users. canvas-toolchain's `compare_transcripts` workflow is the production consumer; asr-bench is the engine-comparison tool that informs which model to plug in.
 
@@ -373,7 +373,7 @@ Strips timing/cue numbers and joins cues into the plain `.txt` the scorer reads.
 
 - **2026-05-30** — Split from canvas-toolchain as its own private repo. Audience broader than Canvas LMS.
 - **2026-05-30** — v0.1 ships Whisper-only via faster-whisper. WhisperX deferred (pyannote auth complexity), Canary-Qwen deferred (NeMo's heavy install needs its own venv discipline). Better narrow + working than broad + broken.
-- **2026-05-30** — CLI + markdown only. No GUI.
+- **2026-05-30** — CLI + markdown only. No GUI. *(Output formats extended 2026-12-12, asr-bench-d001; "no GUI" stands.)*
 - **2026-05-30** — VAD filter on by default after observing the Whisper-Large 1-second-cue decoder lock on Week 14 Wednesday.
 - **2026-05-30** — Batch size defaults to `auto` (NVML-probed) for non-CPU runs. Improves GPU utilization 50% → 80%+.
 - **2026-05-31** — Added NVIDIA NIM ASR (Riva gRPC) as the second engine family, ahead of its v0.3 roadmap slot. Implemented and *statically* verified against `nvidia-riva-client` 2.26.0, but **not yet run against a live NIM** (see the ship-as-is entry below). Stays within the "local engines only" rule: a self-hosted NIM is local inference behind a gRPC port, not a cloud ASR API. The `--nim-url` flag *permits* a hosted endpoint, but defaults are local. Introduced the `Engine` contract (`FasterWhisperEngine` + `NimEngine`) in-file; deferred the `engines/` package split until WhisperX/NeMo land.
@@ -406,3 +406,5 @@ Strips timing/cue numbers and joins cues into the plain `.txt` the scorer reads.
 ## Cross-agent handoff note
 
 This file mirrors [`CLAUDE.md`](./CLAUDE.md) — they are kept in sync deliberately so Codex, Gemini, and Claude all start from the same project state. When you change one, mirror the substantive change (status, decisions, workflows) into the other. The only intended difference is this intro section (tool name).
+
+- **2026-12-12 (PR #10)** — A static offline HTML report is written beside every markdown report by default (asr-bench-d001). Still CLI only: the page has no server and runs no benchmarks.
