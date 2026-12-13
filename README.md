@@ -8,16 +8,16 @@ last year. Outputs markdown tables you can paste into a doc.
 
 ## Summary
 
-- **What it is** — a single-file Python CLI that benchmarks local speech-to-text engines on *your* audio and *your* hardware, writing one markdown report per run (WER, speed/RTFx, wall-clock, peak VRAM, disk size).
+- **What it is** — a Python CLI that benchmarks local speech-to-text engines on *your* audio and *your* hardware, writing one markdown report per run (WER, speed/RTFx, wall-clock, peak VRAM, disk size).
 - **Why** — model rankings shift with your content and your GPU. Measure them yourself instead of trusting a public leaderboard.
-- **Engines** — four Whisper variants via [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (the stable core), plus an **experimental** NVIDIA NIM engine (Riva gRPC) that's implemented but not yet validated against a live server. See [NVIDIA NIM engine (optional)](#nvidia-nim-engine-optional).
+- **Engines** — Whisper variants via [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (including distil-large-v3.5), NeMo (Parakeet, Canary-Qwen), Hugging Face wav2vec2/Conformer, and WhisperX alignment + diarization. NVIDIA NIM (Riva gRPC) is implemented but not yet validated against a live server. See [NVIDIA NIM engine (optional)](#nvidia-nim-engine-optional).
 - **Headline result** — on a 12-lecture, single-speaker corpus (RTX 5090), **Large V3 Turbo won on both accuracy (8.9% WER) and speed (~65× realtime)** — unusual, and exactly the kind of per-corpus surprise this tool surfaces. See [Example output](#example-output).
 - **Bottom line** — run it on your own audio, or just read the numbers below to get a feel for the accuracy/speed/VRAM tradeoffs.
 - **License** — [MIT](#license). Use it freely; keep the copyright notice.
 
 ## Status
 
-**v0.3.5 (on main). Local Whisper variants + optional fusion + WhisperX word alignment and speaker diarization; pip-installable with an `asr-bench` console command:**
+**v0.5.0 (on main). Local Whisper variants, NeMo, Hugging Face community models, optional fusion, and WhisperX word alignment and speaker diarization; pip-installable with an `asr-bench` console command:**
 - `small` (244M, ~470MB)
 - `medium` (769M, ~1.5GB)
 - `large-v3` (1550M, ~3.1GB)
@@ -31,8 +31,9 @@ New in v0.2: MER/WIL metrics, per-clip S/D/I counts, `--show-alignment`, and the
 New in v0.3: WhisperX word-level alignment, speaker-labeled VTT, DER scoring, and
 word-timestamp sidecars. See [WhisperX (word alignment + diarization)](#whisperx-word-alignment--diarization-optional) below.
 
-See [SPEC.md](./SPEC.md) for the full roadmap (Canary-Qwen + NVIDIA NeMo,
-multi-language coverage, hand-corrected reference sets).
+NeMo (Parakeet, Canary-Qwen) and the v0.5 community models are on main.
+See [SPEC.md](./SPEC.md) for what is still open (multi-language coverage,
+hand-corrected reference sets).
 
 ## What it measures
 

@@ -20,7 +20,7 @@ from typing import Dict, List, Optional, Tuple
 
 # ---- Optional VRAM tracking via NVIDIA NVML ---------------------------------
 try:
-    import pynvml  # provided by nvidia-ml-py3
+    import pynvml  # provided by nvidia-ml-py (the nvidia-ml-py3 package name is retired)
     pynvml.nvmlInit()
     _HAS_NVML = True
     _NVML_DEVICE_COUNT = pynvml.nvmlDeviceGetCount()
