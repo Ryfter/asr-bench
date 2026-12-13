@@ -106,6 +106,12 @@ All v0.3 work is **merged to main and pushed**. WhisperX + diarization was live-
 
 See [`SPEC.md`](./SPEC.md) for the v0.4 (NVIDIA NeMo / Canary-Qwen) and v0.5 (community models) roadmap.
 
+### HTML report and `--smoke` (PR #10)
+- **`asr_html_report.py`** writes a self-contained offline `<report>.html` beside every markdown report (`--no-html` skips it): winner card, local-vs-cloud cost calculator, headline table. It is written **after** the markdown and JSON and a failure only warns.
+- **Winner and calculator cover local hardware only.** Hosted NIM runs (`--nim-api-key` / `--nim-ssl`) are listed in the headline table only; a model that completed fewer clips than the others cannot win.
+- **Two implementations of the cost formulas** (the Python helpers and the page's JavaScript). `tests/test_html_report.py` runs the page script under `node` and compares them; change both together.
+- **`--smoke`** = first clip, `small,large-v3-turbo`; an explicit `--models` or `--limit` wins.
+
 ## Reference benchmark — sample lecture corpus
 
 The first real run on 2026-05-30 used 12 lectures, 614 minutes of audio, from a single-speaker university lecture course (two sections, three weeks each, ~50 min per lecture). Default settings, batch_size=1 (before the auto-batching landed):

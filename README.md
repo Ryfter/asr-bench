@@ -159,8 +159,12 @@ offline page (no CDN — opens cleanly from `file://`) with:
   measured RTFx from the run. Edit audio minutes/month, a reference cloud $/minute,
   system/GPU wattage, and $/kWh — all labeled as editable assumptions, not live quotes.
 
-Use `--no-html` to skip the HTML file. Use `--output path/to/report.md` to set the
-markdown path; the HTML is always `report.html` beside it (same stem, `.html` suffix).
+Use `--no-html` to skip the HTML file. With `--output path/to/report.md`, the HTML is
+written beside it as `path/to/report.html`.
+
+The winner card and calculator only cover your own hardware: hosted NIM runs
+(`--nim-api-key` / `--nim-ssl`) appear in the headline table only. A model that failed
+some clips cannot win.
 
 ### Quick smoke test (first-time hardware check)
 
@@ -172,7 +176,8 @@ python asr_bench.py --corpus ./test-corpus --smoke
 ```
 
 `--smoke` processes **only the first clip** with **`small`** and **`large-v3-turbo`**
-(the usual accuracy/speed bookends). Combine with `--device cpu` on a machine without CUDA.
+(the usual accuracy/speed bookends). An explicit `--models` or `--limit` still wins.
+Combine with `--device cpu` on a machine without CUDA.
 
 ### CPU-only run
 

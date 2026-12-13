@@ -1,4 +1,9 @@
+import json
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 import asr_bench
 import asr_html_report
@@ -71,3 +76,98 @@ def test_write_html_report_round_trip(tmp_path):
     assert text == doc
     assert "audioMinMonth" in text
 
+
+
+def _render(results, **kw):
+    kw.setdefault("corpus_path", Path("/tmp/corpus"))
+    kw.setdefault("gold_label", "proxy")
+    kw.setdefault("device", "cpu")
+    kw.setdefault("compute_type", "int8")
+    return asr_html_report.render_html_report(results, **kw)
+
+
+def test_winner_ignores_models_that_dropped_clips():
+    """A model that failed the hard clip must not win on the easy ones."""
+    complete = _whisper_result(wer=0.10, model_id="small")
+    complete.clips = complete.clips * 2
+    partial = _whisper_result(wer=0.02, model_id="large-v3-turbo")
+    assert asr_html_report.pick_hardware_winner([partial, complete]).model_id == "small"
+
+
+def test_clip_totals_do_not_depend_on_first_model():
+    failed = _whisper_result(model_id="small")
+    failed.clips = []
+    assert "Clips in this run:</strong> 1 (2.0 min" in _render([failed, _whisper_result()])
+
+
+def test_gold_label_markdown_is_not_shown_literally():
+    doc = _render([_whisper_result()], gold_label="**proxy** (auto-detected)")
+    assert "**" not in doc.split("Reference quality:")[1].split("</p>")[0]
+    assert "<strong>proxy</strong> (auto-detected)" in doc
+
+
+def test_hostile_model_name_cannot_break_out_of_script_or_markup():
+    r = _whisper_result()
+    r.display = "</script><img src=x onerror=alert(1)>"
+    doc = _render([r])
+    assert "<img src=x" not in doc
+    assert doc.count("</script>") == 1
+
+
+def test_hosted_models_are_not_priced_as_local():
+    local = _whisper_result(wer=0.10, model_id="small")
+    hosted = _whisper_result(wer=0.01, model_id="canary-nim")
+    doc = _render([local, hosted], hosted_model_ids={"canary-nim"})
+    winner = doc.split('id="hardware-winner"')[1].split("</section>")[0]
+    assert "small" in winner and "canary-nim" not in winner
+    assert [m["model_id"] for m in _embedded_models(doc)] == ["small"]
+    assert "Display canary-nim" in doc  # still listed in the headline table
+
+
+def _embedded_models(doc):
+    return json.loads(doc.split("const MODELS = ")[1].split(";\n")[0])
+
+
+# The page does its own arithmetic in JavaScript; the Python helpers are a second
+# implementation of the same formulas. Run the real script so they cannot drift.
+_DOM_STUB = """
+const made = {};
+function el(id) {
+  return made[id] || (made[id] = {value: INPUTS[id], textContent: "", innerHTML: "",
+    rows: [], addEventListener() {}, appendChild(r) { this.rows.push(r.innerHTML); }});
+}
+global.document = {getElementById: el, querySelector: el,
+                   createElement: () => ({innerHTML: "", className: ""})};
+"""
+
+
+def _run_page_script(doc, **inputs):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not installed")
+    values = {"audioMinMonth": 600, "cloudPerMin": 0.024, "watts": 300, "kwhPrice": 0.15}
+    values.update(inputs)
+    script = doc.split("<script>")[1].split("</script>")[0]
+    program = (
+        f"const INPUTS = {json.dumps(values)};\n{_DOM_STUB}\n{script}\n"
+        'console.log(JSON.stringify({rows: el("#costTable tbody").rows,'
+        ' summary: el("calcSummary").textContent}));'
+    )
+    out = subprocess.run([node, "-e", program], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+def test_page_script_matches_python_cost_math():
+    out = _run_page_script(_render([_whisper_result(rtfx=2.0)]))
+    elec = asr_html_report.monthly_local_electricity_usd(600, 2.0, 300, 0.15)
+    savings = asr_html_report.monthly_savings_usd(
+        asr_html_report.monthly_cloud_usd(600, 0.024), elec)
+    assert f"${elec:.2f}" in out["rows"][0]
+    assert f"${savings:.2f}" in out["rows"][0]
+    assert "largest monthly savings" in out["summary"]
+
+
+def test_page_script_says_so_when_cloud_is_cheaper():
+    out = _run_page_script(_render([_whisper_result()]), cloudPerMin=0)
+    assert "largest monthly savings" not in out["summary"]
+    assert "cloud is cheaper" in out["summary"].lower()

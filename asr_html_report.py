@@ -8,9 +8,10 @@ from __future__ import annotations
 import html
 import json
 import math
+import re
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, TYPE_CHECKING
+from typing import Any, Collection, Dict, List, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from engines.base import ModelResult
@@ -23,10 +24,14 @@ DEFAULT_USD_PER_KWH = 0.15
 
 
 def pick_hardware_winner(results: List["ModelResult"]) -> Optional["ModelResult"]:
-    """Best accuracy on this run, then speed (median RTFx), then lower peak VRAM."""
+    """Best accuracy on this run, then speed (median RTFx), then lower peak VRAM.
+
+    Only models that completed the most clips compete: a model that failed the
+    hard clip would otherwise win on the easy ones."""
+    most_clips = max((len(r.clips) for r in results), default=0)
     candidates = [
         r for r in results
-        if r.clips and not (isinstance(r.avg_wer, float) and math.isnan(r.avg_wer))
+        if r.clips and len(r.clips) == most_clips and not (isinstance(r.avg_wer, float) and math.isnan(r.avg_wer))
     ]
     if not candidates:
         return None
@@ -95,19 +100,26 @@ def render_html_report(
     compute_type: str,
     markdown_report_path: Optional[Path] = None,
     generated_at: Optional[str] = None,
+    hosted_model_ids: Collection[str] = (),
 ) -> str:
-    """Return a complete HTML document string."""
+    """Return a complete HTML document string.
+
+    *hosted_model_ids* ran on someone else's hardware, so they are listed in the
+    headline table but left out of the winner card and the local-cost calculator."""
     from asr_bench import _fmt_pct, _vram_cell
 
     if generated_at is None:
         generated_at = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
-    winner = pick_hardware_winner(results)
-    calc_models = model_rows_for_calculator(results)
-    models_json = json.dumps(calc_models, ensure_ascii=False)
+    local_results = [r for r in results if r.model_id not in hosted_model_ids]
+    winner = pick_hardware_winner(local_results)
+    calc_models = model_rows_for_calculator(local_results)
+    # "<" is escaped so no model name can close the surrounding <script> element.
+    models_json = json.dumps(calc_models, ensure_ascii=False).replace("<", "\\u003c")
 
-    clip_count = len(results[0].clips) if results and results[0].clips else 0
-    total_audio_min = (results[0].total_audio_sec / 60.0) if results and results[0].clips else 0.0
+    fullest = max(results, key=lambda r: len(r.clips), default=None)
+    clip_count = len(fullest.clips) if fullest else 0
+    total_audio_min = (fullest.total_audio_sec / 60.0) if fullest else 0.0
 
     def esc(s: object) -> str:
         return html.escape(str(s), quote=True)
@@ -150,6 +162,14 @@ def render_html_report(
             f"<td>{esc(_vram_cell(r.peak_vram_bytes, r.vram_is_total))}</td>"
             "</tr>"
         )
+
+    # gold_label is written for markdown; render its **bold** spans as <strong>.
+    gold_html = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", esc(gold_label))
+
+    hosted_note = ""
+    if len(local_results) < len(results):
+        hosted_note = ('<p class="hint">Hosted endpoints are not listed here: '
+                       "they do not run on your hardware.</p>")
 
     md_note = ""
     if markdown_report_path is not None:
@@ -241,7 +261,7 @@ def render_html_report(
   <div class="meta">
     <p><strong>Generated:</strong> {esc(generated_at)}</p>
     <p><strong>Corpus:</strong> <code>{esc(corpus_path)}</code></p>
-    <p><strong>Reference quality:</strong> {esc(gold_label)}</p>
+    <p><strong>Reference quality:</strong> {gold_html}</p>
     <p><strong>Device / compute:</strong> {esc(device)} / {esc(compute_type)}</p>
     <p><strong>Clips in this run:</strong> {clip_count} ({total_audio_min:.1f} min audio total)</p>
     {md_note}
@@ -253,6 +273,7 @@ def render_html_report(
     <h2>Monthly Local vs Cloud Cost Calculator</h2>
     <p class="hint">Uses <strong>this run's measured aggregate RTFx</strong> per model. Cloud rate, wattage, and $/kWh are
     editable <em>reference assumptions</em> — not live vendor quotes. Hardware purchase cost is not included.</p>
+    {hosted_note}
     <div class="assumptions">
       <div>
         <label for="audioMinMonth">Audio minutes / month</label>
@@ -311,6 +332,10 @@ def render_html_report(
 (function() {{
   const MODELS = {models_json};
 
+  function esc(s) {{
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }}
+
   function fmtUsd(n) {{
     if (!Number.isFinite(n)) return "—";
     return "$" + n.toFixed(2);
@@ -343,7 +368,7 @@ def render_html_report(
       const tr = document.createElement("tr");
       const saveClass = savings > 0 ? "savings-pos" : "";
       tr.innerHTML =
-        "<td>" + m.display + "</td>" +
+        "<td>" + esc(m.display) + "</td>" +
         '<td class="num">' + fmtNum(rtfx, 2) + "×</td>" +
         '<td class="num">' + fmtNum(wallMin, 1) + "</td>" +
         '<td class="num">' + fmtUsd(elec) + "</td>" +
@@ -353,7 +378,9 @@ def render_html_report(
       tbody.appendChild(tr);
     }});
     const summary = document.getElementById("calcSummary");
-    if (MODELS.length && bestName && Number.isFinite(bestSavings)) {{
+    if (bestName && bestSavings <= 0) {{
+      summary.textContent = "At these assumptions, cloud is cheaper than (or equal to) local electricity for every model.";
+    }} else if (bestName) {{
       summary.textContent = "At these assumptions, " + bestName + " shows the largest monthly savings vs cloud (" +
         fmtUsd(bestSavings) + "/mo, " + fmtUsd(bestSavings * 12) + "/yr) — electricity only.";
     }} else {{
