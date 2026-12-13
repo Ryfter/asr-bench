@@ -1686,6 +1686,9 @@ def main() -> int:
     ap.add_argument("--json", action=argparse.BooleanOptionalAction, default=True,
                     help="Write a machine-readable results JSON sidecar next to the report "
                          "(default on). results/<timestamp>.json, or <output>.json with --output.")
+    ap.add_argument("--shareable", action="store_true",
+                    help="Also write <results>.shareable.json: numbers and machine only, "
+                         "no transcripts, file names or paths.")
     ap.add_argument(
         "--html",
         action=argparse.BooleanOptionalAction,
@@ -1747,6 +1750,9 @@ def main() -> int:
             file=sys.stderr,
         )
     explicit = args.models is not None
+    if args.shareable and not args.json:
+        print("ERROR: --shareable is a copy of the results JSON; drop --no-json.", file=sys.stderr)
+        return 2
 
     if args.init_context is not None:
         dest = Path(args.init_context)
@@ -1966,6 +1972,10 @@ def main() -> int:
             fingerprint=run_record.audio_fingerprint(digests), runtimes=runtimes)
         write_results_json(document, json_path)
         print(f"Saved results JSON to {json_path}")
+        if args.shareable:
+            shareable_path = json_path.with_name(f"{json_path.stem}.shareable.json")
+            write_results_json(run_record.shareable_copy(document, digests), shareable_path)
+            print(f"Saved shareable results to {shareable_path}")
 
     # Last, and never fatal: the benchmark data is already on disk.
     if args.html:

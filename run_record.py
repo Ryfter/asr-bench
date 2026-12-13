@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.metadata
+import re
 import subprocess
 from pathlib import Path
 from typing import Dict, Optional
@@ -47,3 +48,53 @@ def runtime_info(engine: str, compute_type: str, python: Optional[str]) -> dict:
     return {"name": engine,
             "version": _version(package, python) if package else None,
             "compression": compute_type if engine in ("faster-whisper", "whisperx") else None}
+
+
+# ---- A copy safe to show other people ---------------------------------------
+# Built from an allowlist: a field added to results later stays private until it
+# is listed here.
+_RUN_KEYS = ("device", "compute_type", "reference_quality", "clips_count",
+             "total_audio_sec", "vram_tracking", "audio_fingerprint", "machine")
+_CONFIG_KEYS = ("device", "compute_type", "beam_size", "vad_filter", "batch_size")
+_MODEL_KEYS = ("model_id", "display", "engine", "params", "developer", "disk_bytes",
+               "load_sec", "vram_is_total", "aggregates", "runtime")
+_CLIP_KEYS = ("audio_sec", "transcribe_sec", "rtfx", "vram_peak_bytes", "wer", "mer",
+              "wil", "cer", "hits", "substitutions", "deletions", "insertions",
+              "cue_count", "num_speakers", "der", "repeat_coverage",
+              "compression_ratio", "hallucination_suspect")
+_SKIPPED_KEYS = ("model_id", "display", "verdict", "reason")
+_LOCAL_NAME = re.compile(r"^(?:[/~.]|[A-Za-z]:)|\\")
+
+
+def _pick(source: dict, keys) -> dict:
+    return {k: source[k] for k in keys if k in source}
+
+
+def _hide_local_model(item: dict) -> dict:
+    """'hf:/home/me/model' -> 'hf:local-model'. Hub ids like hf:org/name stay."""
+    prefix, sep, name = str(item.get("model_id", "")).partition(":")
+    if sep and _LOCAL_NAME.search(name):
+        item["model_id"] = f"{prefix}:local-model"
+        item["display"] = f"{prefix}:local-model"
+    return item
+
+
+def shareable_copy(document: dict, digests: Dict[str, str]) -> dict:
+    """The results without transcripts, file names or paths."""
+    run = document.get("run", {})
+    safe_run = _pick(run, _RUN_KEYS)
+    safe_run["config"] = _pick(run.get("config", {}), _CONFIG_KEYS)
+    safe_run["skipped"] = [_hide_local_model(_pick(s, _SKIPPED_KEYS))
+                           for s in run.get("skipped", [])]
+    models = []
+    for model in document.get("models", []):
+        safe = _hide_local_model(_pick(model, _MODEL_KEYS))
+        safe["clips"] = []
+        for i, clip in enumerate(model.get("clips", []), start=1):
+            digest = digests.get(Path(clip.get("audio", "")).name)
+            name = f"clip-{digest[:8]}" if digest else f"clip-{i}"
+            safe["clips"].append(dict(_pick(clip, _CLIP_KEYS), audio=name))
+        models.append(safe)
+    return {"schema_version": document.get("schema_version"),
+            "generated_at": document.get("generated_at"),
+            "run": safe_run, "models": models}

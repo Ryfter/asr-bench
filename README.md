@@ -362,6 +362,12 @@ metrics, transcripts, and speaker/DER data — for cross-run aggregation. NaN
 values (e.g. DER on a non-diarized clip) serialize as `null`. Secrets
 (`hf_token`, `nim_api_key`) are never written. Opt out with `--no-json`.
 
+#### Sharing results
+
+`--shareable` also writes `<results>.shareable.json`: the numbers and the machine, with no
+transcripts, file names or paths. Neither file records your host name or user name. The
+machine label is whatever you pass to `--machine-label`.
+
 ### Hallucination signals
 
 Every run checks each clip for looping or fabricated output using two
