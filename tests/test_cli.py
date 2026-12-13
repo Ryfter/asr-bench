@@ -54,3 +54,25 @@ def test_help_lists_json_flag():
                          capture_output=True, text=True, cwd=str(ROOT))
     assert out.returncode == 0
     assert "--no-json" in out.stdout
+
+
+def test_help_lists_html_and_smoke_flags():
+    out = subprocess.run(
+        [sys.executable, "asr_bench.py", "--help"],
+        capture_output=True, text=True, cwd=str(ROOT),
+    )
+    assert out.returncode == 0
+    assert "--no-html" in out.stdout
+    assert "--smoke" in out.stdout
+
+
+def test_smoke_mode_banner_on_empty_corpus(tmp_path):
+    res = subprocess.run(
+        [
+            sys.executable, "asr_bench.py", "--smoke", "--corpus", str(tmp_path),
+            "--no-json", "--no-html",
+        ],
+        capture_output=True, text=True, cwd=str(ROOT),
+    )
+    assert "Smoke mode" in res.stderr
+    assert "no (audio, reference) pairs" in (res.stdout + res.stderr).lower()
