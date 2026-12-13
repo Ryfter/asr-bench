@@ -13,10 +13,11 @@ torch-free helpers (parse_rttm, compute_der_from_rttm, arg parsing) import
 cleanly anywhere for testing.
 """
 import argparse
-import json
 import os
 import sys
 from typing import List, Optional, Tuple
+
+from runner_json import emit_json_document
 
 # pyannote-audio 4.x unified on a single self-contained gated repo,
 # pyannote/speaker-diarization-community-1 (loading the old 3.1 id under 4.x
@@ -149,32 +150,15 @@ def run_whisperx(audio: str, model: str, device: str, language: str = "en",
 def main() -> int:
     ns = build_arg_parser().parse_args()
     hf_token = ns.hf_token or os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN")
-    # The runner's contract is a SINGLE JSON document on stdout, but whisperx,
-    # torch.hub, lightning and pyannote all emit progress bars + logging there.
-    # Send every such write to stderr during processing, then restore the real
-    # stdout only for the final JSON. We redirect on two levels so nothing leaks:
-    #   * sys.stdout = sys.stderr  -> Python-level print()/file=sys.stdout
-    #   * os.dup2(2, 1)            -> OS fd 1 (logging handlers bound to the
-    #                                 original stdout, and C-extension writes)
-    saved_stdout = sys.stdout
-    sys.stdout.flush()
-    saved_stdout_fd = os.dup(1)
-    os.dup2(2, 1)
-    sys.stdout = sys.stderr
-    try:
-        out = run_whisperx(
-            audio=ns.audio, model=ns.model, device=ns.device, language=ns.language,
-            diarize=ns.diarize, hf_token=hf_token, min_speakers=ns.min_speakers,
-            max_speakers=ns.max_speakers, rttm=ns.rttm, batch_size=ns.batch_size,
-            diarize_model=ns.diarize_model,
-        )
-    finally:
-        sys.stderr.flush()
-        os.dup2(saved_stdout_fd, 1)
-        os.close(saved_stdout_fd)
-        sys.stdout = saved_stdout
-    sys.stdout.write(json.dumps(out, ensure_ascii=False))
-    sys.stdout.flush()
+    # One JSON document on stdout. Library progress goes to stderr inside
+    # emit_json_document (2199593). The same helper is what nemo_runner and
+    # hf_runner call, so the redirect cannot be copied wrong again.
+    emit_json_document(lambda: run_whisperx(
+        audio=ns.audio, model=ns.model, device=ns.device, language=ns.language,
+        diarize=ns.diarize, hf_token=hf_token, min_speakers=ns.min_speakers,
+        max_speakers=ns.max_speakers, rttm=ns.rttm, batch_size=ns.batch_size,
+        diarize_model=ns.diarize_model,
+    ))
     return 0
 
 

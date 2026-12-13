@@ -1,12 +1,12 @@
 """HuggingFace-transformers engine (wav2vec2 / Conformer CTC). Subprocess into a
 3.12 .venv-hf (torch has no 3.14 wheels) via hf_runner.py — pure-JSON stdout.
 Mirrors engines/nemo.py. CTC word timestamps -> full VTT + _Words_*.json."""
-import json
 import os
 import shutil
-import subprocess
 import sys
 import time
+
+from runner_json import run_json_subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -79,17 +79,16 @@ class SubprocessHF(HFAdapter):
     def transcribe(self, audio_path, model, cfg):
         exe = shutil.which(self.python) or self.python
         cmd = [exe, *_hf_runner_args(audio_path, model, cfg)]
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True,
-                                  timeout=self.timeout, check=False, env=dict(os.environ))
-        except subprocess.TimeoutExpired:
-            raise RuntimeError(f"hf_runner timed out after {self.timeout}s")
-        if proc.returncode != 0:
-            raise RuntimeError(f"hf_runner failed ({proc.returncode}): {proc.stderr[:500]}")
-        return HFResult.from_dict(json.loads(proc.stdout))
+        payload = run_json_subprocess(
+            cmd, timeout=self.timeout, env=dict(os.environ), runner_name="hf_runner")
+        return HFResult.from_dict(payload)
 
 
 def _default_hf_python() -> Optional[str]:
+    """Look for ./.venv-hf. ASR_BENCH_IGNORE_LOCAL_VENV hides a checkout-local venv
+    from unit tests (same reason as WhisperX; see 2199593)."""
+    if os.environ.get("ASR_BENCH_IGNORE_LOCAL_VENV"):
+        return None
     root = Path(__file__).resolve().parent.parent
     for rel in (".venv-hf/Scripts/python.exe", ".venv-hf/bin/python"):
         cand = root / rel
@@ -110,8 +109,17 @@ def make_hf_adapter(cfg: RunConfig) -> HFAdapter:
 class HFTransformersEngine(Engine):
     name = "hf"
 
+    def __init__(self, adapter_factory=None, duration_fn=None):
+        # duration_fn is read here, not via engines.base._audio_duration_sec.
+        # `from engines.base import _audio_duration_sec` binds the name in this
+        # module, so patching engines.base does not affect run() (213e86e).
+        self._adapter_factory = adapter_factory
+        self._duration_fn = duration_fn
+
     def run(self, entry: Dict, pairs: List[Pair], cfg: RunConfig) -> ModelResult:
-        adapter = make_hf_adapter(cfg)
+        make_adapter = self._adapter_factory or make_hf_adapter
+        duration_of = self._duration_fn or _audio_duration_sec
+        adapter = make_adapter(cfg)
         print(f"\n[{entry['display']}] using HF adapter: {adapter.name}", flush=True)
         result_model = ModelResult(
             model_id=entry["id"], display=entry["display"], fw_name=entry.get("fw_name", ""),
@@ -141,7 +149,7 @@ class HFTransformersEngine(Engine):
                 vtt_path = str(write_whisperx_vtt(pair.audio, label, hr))
                 write_words_sidecar(pair.audio, label, hr)
                 cue_count = len(hr.segments)
-            audio_sec = _audio_duration_sec(str(pair.audio)) or (
+            audio_sec = duration_of(str(pair.audio)) or (
                 hr.segments[-1]["end"] if hr.segments else 0.0)
             rtfx = audio_sec / transcribe_sec if transcribe_sec > 0 else 0.0
             print(f"    {audio_sec:.1f}s in {transcribe_sec:.1f}s (RTFx {rtfx:.2f}, "

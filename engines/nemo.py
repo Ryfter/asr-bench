@@ -7,12 +7,12 @@ Canary-Qwen is WER-only (no timestamps)."""
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
-import subprocess
 import sys
 import time
+
+from runner_json import run_json_subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -106,20 +106,19 @@ class SubprocessNeMo(NeMoAdapter):
         env = dict(os.environ)
         # torch 2.6+ defaults weights_only=True; some NeMo checkpoints need this off.
         env["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True,
-                                  timeout=self.timeout, check=False, env=env)
-        except subprocess.TimeoutExpired:
-            raise RuntimeError(
-                f"nemo_runner timed out after {self.timeout}s — increase "
-                "SubprocessNeMo(timeout=...) or use faster storage for the model cache")
-        if proc.returncode != 0:
-            raise RuntimeError(f"nemo_runner failed ({proc.returncode}): {proc.stderr[:500]}")
-        return NeMoResult.from_dict(json.loads(proc.stdout))
+        payload = run_json_subprocess(
+            cmd, timeout=self.timeout, env=env, runner_name="nemo_runner")
+        return NeMoResult.from_dict(payload)
 
 
 def _default_nemo_python() -> Optional[str]:
-    """Look for a conventional sibling venv (./.venv-nemo)."""
+    """Look for a conventional sibling venv (./.venv-nemo).
+
+    ASR_BENCH_IGNORE_LOCAL_VENV hides a checkout-local venv from unit tests
+    (same reason as WhisperX; see 2199593).
+    """
+    if os.environ.get("ASR_BENCH_IGNORE_LOCAL_VENV"):
+        return None
     root = Path(__file__).resolve().parent.parent
     for rel in (".venv-nemo/Scripts/python.exe", ".venv-nemo/bin/python"):
         cand = root / rel
@@ -144,8 +143,14 @@ def make_nemo_adapter(cfg: "RunConfig") -> NeMoAdapter:
 class NeMoEngine(Engine):
     name = "nemo"
 
+    def __init__(self, adapter_factory=None, duration_fn=None):
+        self._adapter_factory = adapter_factory
+        self._duration_fn = duration_fn
+
     def run(self, entry: Dict, pairs: List[Pair], cfg: RunConfig) -> ModelResult:
-        adapter = make_nemo_adapter(cfg)
+        make_adapter = self._adapter_factory or make_nemo_adapter
+        duration_of = self._duration_fn or _audio_duration_sec
+        adapter = make_adapter(cfg)
         print(f"\n[{entry['display']}] using NeMo adapter: {adapter.name}", flush=True)
         result_model = ModelResult(
             model_id=entry["id"], display=entry["display"], fw_name=entry.get("fw_name", ""),
@@ -179,7 +184,7 @@ class NeMoEngine(Engine):
                 write_words_sidecar(pair.audio, label, nm)
                 cue_count = len(nm.segments)
 
-            audio_sec = _audio_duration_sec(str(pair.audio)) or (
+            audio_sec = duration_of(str(pair.audio)) or (
                 nm.segments[-1]["end"] if nm.segments else 0.0)
             rtfx = audio_sec / transcribe_sec if transcribe_sec > 0 else 0.0
 

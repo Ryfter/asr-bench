@@ -8,12 +8,12 @@ so importing this module is torch-free."""
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import shutil
-import subprocess
 import sys
 import time
+
+from runner_json import run_json_subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -127,15 +127,20 @@ class SubprocessWhisperX(WhisperXAdapter):
         env = dict(os.environ)
         if cfg.hf_token:
             env["HF_TOKEN"] = cfg.hf_token
-        proc = subprocess.run(cmd, capture_output=True, text=True,
-                              timeout=self.timeout, check=False, env=env)
-        if proc.returncode != 0:
-            raise RuntimeError(f"whisperx_runner failed ({proc.returncode}): {proc.stderr[:500]}")
-        return WhisperXResult.from_dict(json.loads(proc.stdout))
+        payload = run_json_subprocess(
+            cmd, timeout=self.timeout, env=env, runner_name="whisperx_runner")
+        return WhisperXResult.from_dict(payload)
 
 
 def _default_whisperx_python() -> Optional[str]:
-    """Look for a conventional sibling venv (./.venv-whisperx)."""
+    """Look for a conventional sibling venv (./.venv-whisperx).
+
+    Tests set ASR_BENCH_IGNORE_LOCAL_VENV so a checkout-local .venv-whisperx
+    cannot satisfy auto-detect (a real venv made test_make_adapter_errors_when_neither
+    pass for the wrong reason; 2199593).
+    """
+    if os.environ.get("ASR_BENCH_IGNORE_LOCAL_VENV"):
+        return None
     root = Path(__file__).resolve().parent.parent
     for rel in (".venv-whisperx/Scripts/python.exe", ".venv-whisperx/bin/python"):
         cand = root / rel
@@ -162,8 +167,17 @@ def make_whisperx_adapter(cfg: "RunConfig") -> WhisperXAdapter:
 class WhisperXEngine(Engine):
     name = "whisperx"
 
+    def __init__(self, adapter_factory=None, duration_fn=None):
+        # Injected at construction so tests do not monkeypatch a re-exported name.
+        # asr_bench.make_whisperx_adapter is a different binding from this module's
+        # after the engines/ split (48258fa); patching the re-export does not run.
+        self._adapter_factory = adapter_factory
+        self._duration_fn = duration_fn
+
     def run(self, entry: Dict, pairs: List[Pair], cfg: RunConfig) -> ModelResult:
-        adapter = make_whisperx_adapter(cfg)
+        make_adapter = self._adapter_factory or make_whisperx_adapter
+        duration_of = self._duration_fn or _audio_duration_sec
+        adapter = make_adapter(cfg)
         print(f"\n[{entry['display']}] using WhisperX adapter: {adapter.name}", flush=True)
         result_model = ModelResult(
             model_id=entry["id"], display=entry["display"], fw_name=entry.get("fw_name", ""),
@@ -195,7 +209,7 @@ class WhisperXEngine(Engine):
             write_words_sidecar(pair.audio, label, wx)
 
             spk_segs = wx.speaker_segments()
-            audio_sec = _audio_duration_sec(str(pair.audio)) or (
+            audio_sec = duration_of(str(pair.audio)) or (
                 wx.segments[-1]["end"] if wx.segments else 0.0)
             rtfx = audio_sec / transcribe_sec if transcribe_sec > 0 else 0.0
             der_val = wx.der if wx.der is not None else float("nan")
