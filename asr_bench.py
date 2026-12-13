@@ -1522,6 +1522,29 @@ def prepare_gold_main(argv: List[str]) -> int:
     return 0
 
 
+def _save_html_report(results, args, corpus: Path, gold_label: str,
+                      output_path: Path, generated_at: str) -> None:
+    html_path = output_path.with_suffix(".html")
+    # Case-insensitive compare: macOS and Windows treat x.HTML and x.html as one file.
+    if html_path.name.lower() == output_path.name.lower():
+        html_path = output_path.with_name(f"{output_path.stem}.report.html")
+    # NIM with an API key or TLS is the hosted NVCF path, not local hardware.
+    hosted = ({r.model_id for r in results if r.engine == "nim"}
+              if args.nim_api_key or args.nim_ssl else set())
+    try:
+        from asr_html_report import render_html_report, write_html_report
+
+        document = render_html_report(
+            results, corpus_path=corpus, gold_label=gold_label, device=args.device,
+            compute_type=args.compute_type, markdown_report_path=output_path,
+            generated_at=generated_at, hosted_model_ids=hosted)
+        write_html_report(document, html_path)
+    except Exception as e:
+        print(f"WARNING: HTML report not written: {e}", file=sys.stderr)
+        return
+    print(f"Saved HTML report to {html_path}")
+
+
 def main() -> int:
     argv = sys.argv[1:]
     if argv and argv[0] == "compare":
@@ -1541,8 +1564,9 @@ def main() -> int:
     )
     ap.add_argument(
         "--models",
-        default="small,medium,large-v3,large-v3-turbo",
-        help="Comma-separated model IDs. Choices: " + ", ".join(MODELS.keys()),
+        default=None,
+        help="Comma-separated model IDs (default: small,medium,large-v3,large-v3-turbo). "
+             "Choices: " + ", ".join(MODELS.keys()),
     )
     ap.add_argument(
         "--device",
@@ -1625,6 +1649,19 @@ def main() -> int:
                     help="Write a machine-readable results JSON sidecar next to the report "
                          "(default on). results/<timestamp>.json, or <output>.json with --output.")
     ap.add_argument(
+        "--html",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Write a self-contained offline HTML report with a hardware-winner card and "
+             "monthly local-vs-cloud cost calculator (default on). Companion: <report>.html",
+    )
+    ap.add_argument(
+        "--smoke",
+        action="store_true",
+        help="Quick hardware check: first clip only, models small,large-v3-turbo "
+             "(an explicit --models or --limit still wins).",
+    )
+    ap.add_argument(
         "--limit",
         type=int,
         default=None,
@@ -1662,6 +1699,16 @@ def main() -> int:
     ap.add_argument("--init-context", nargs="?", const="context.md", default=None,
                     metavar="PATH", help="Write a context.md template to PATH (default context.md) and exit.")
     args = ap.parse_args()
+
+    if args.smoke:
+        args.models = args.models or "small,large-v3-turbo"
+        args.limit = 1 if args.limit is None else args.limit
+        print(
+            f"Smoke mode: models {args.models}, clip limit {args.limit} "
+            "(use a full run for corpus-wide numbers).",
+            file=sys.stderr,
+        )
+    args.models = args.models or "small,medium,large-v3,large-v3-turbo"
 
     if args.init_context is not None:
         dest = Path(args.init_context)
@@ -1872,6 +1919,10 @@ def main() -> int:
             pairs=pairs, report_path=output_path, generated_at=generated_at)
         write_results_json(document, json_path)
         print(f"Saved results JSON to {json_path}")
+
+    # Last, and never fatal: the benchmark data is already on disk.
+    if args.html:
+        _save_html_report(results, args, corpus, gold_label, output_path, generated_at)
 
     return 0
 

@@ -25,11 +25,14 @@ def test_runner_args_minimal():
 
 def test_default_nemo_python_none_when_absent(tmp_path, monkeypatch):
     # Point module dir at an empty tmp dir → no .venv-nemo present.
+    # The autouse fixture hides checkout venvs; this test exercises the lookup itself.
+    monkeypatch.delenv("ASR_BENCH_IGNORE_LOCAL_VENV", raising=False)
     monkeypatch.setattr(engines.nemo, "__file__", str(tmp_path / "engines" / "nemo.py"))
     assert asr_bench._default_nemo_python() is None
 
 
 def test_default_nemo_python_finds_venv(tmp_path, monkeypatch):
+    monkeypatch.delenv("ASR_BENCH_IGNORE_LOCAL_VENV", raising=False)
     venv = tmp_path / ".venv-nemo" / "Scripts"
     venv.mkdir(parents=True)
     (venv / "python.exe").write_text("", encoding="utf-8")
