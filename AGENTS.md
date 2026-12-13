@@ -120,7 +120,7 @@ Spec: `docs/superpowers/specs/2026-10-04-v0.6-phonon-engine-design.md` (revised 
 - **32 MB request cap (http only):** the server rejects bodies over 32 MB (~16 min of 16 kHz mono WAV; FLAC only reaches ~30 min, not enough for ~50-min lectures), so the http transport **splits long clips into ~10-min pieces** cut at low-energy points and stitches with time offsets. `cli` takes a file path: no cap, no splitting.
 - **Additive only:** `schema_version` stays 1; core stays torch-free with no new dependencies.
 - **Live gate (pending):** Docker Desktop + GPU on the RTX 5090 box; compare against the 2026-06-08 snapshot clip. Docker there also unblocks the live NIM validation.
-- **Superseded in part (2026-12-12):** the model is now Phonon-2.5 plus Phonon-Nano, inside a wider design: `docs/superpowers/specs/2026-12-12-hardware-aware-models-design.md` (awaiting approval).
+- **Superseded in part (2026-12-12):** the model is now Phonon-2.5 plus Phonon-Nano, inside a wider design: `docs/superpowers/specs/2026-12-12-hardware-aware-models-design.md` (approved 2026-12-12, asr-bench-d003).
 - **Re-check the plan before building (2026-12-12):** PRs #3–#10 changed code it builds on: engines take `adapter_factory` / `duration_fn`, runners share `runner_json.py`, clips are matched by recording (`clip_rows`), table rows go through `md_row`, and CI runs `pytest` and `ruff`.
 
 ## Reference benchmark — sample lecture corpus

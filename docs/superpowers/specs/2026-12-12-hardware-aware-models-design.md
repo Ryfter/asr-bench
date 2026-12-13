@@ -1,6 +1,6 @@
 # New models and hardware-aware recommendations (design)
 
-**Status:** written 2026-12-12, awaiting Kevin's approval. Nothing here is built.
+**Status:** approved by Kevin 2026-12-12 (asr-bench-d003). Nothing here is built yet.
 **Supersedes:** the model choice in `2026-10-04-v0.6-phonon-engine-design.md` (Phonon-2). Its transport design still applies, with the changes in "Phonon" below.
 
 ## Intent
