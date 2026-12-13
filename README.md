@@ -8,16 +8,16 @@ last year. Outputs markdown tables you can paste into a doc.
 
 ## Summary
 
-- **What it is** — a single-file Python CLI that benchmarks local speech-to-text engines on *your* audio and *your* hardware, writing one markdown report per run (WER, speed/RTFx, wall-clock, peak VRAM, disk size).
+- **What it is** — a Python CLI that benchmarks local speech-to-text engines on *your* audio and *your* hardware, writing one markdown report per run (WER, speed/RTFx, wall-clock, peak VRAM, disk size).
 - **Why** — model rankings shift with your content and your GPU. Measure them yourself instead of trusting a public leaderboard.
-- **Engines** — four Whisper variants via [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (the stable core), plus an **experimental** NVIDIA NIM engine (Riva gRPC) that's implemented but not yet validated against a live server. See [NVIDIA NIM engine (optional)](#nvidia-nim-engine-optional).
+- **Engines** — Whisper variants via [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (including distil-large-v3.5), NeMo (Parakeet, Canary-Qwen), Hugging Face wav2vec2/Conformer, and WhisperX alignment + diarization. NVIDIA NIM (Riva gRPC) is implemented but not yet validated against a live server. See [NVIDIA NIM engine (optional)](#nvidia-nim-engine-optional).
 - **Headline result** — on a 12-lecture, single-speaker corpus (RTX 5090), **Large V3 Turbo won on both accuracy (8.9% WER) and speed (~65× realtime)** — unusual, and exactly the kind of per-corpus surprise this tool surfaces. See [Example output](#example-output).
 - **Bottom line** — run it on your own audio, or just read the numbers below to get a feel for the accuracy/speed/VRAM tradeoffs.
 - **License** — [MIT](#license). Use it freely; keep the copyright notice.
 
 ## Status
 
-**v0.3.5 (on main). Local Whisper variants + optional fusion + WhisperX word alignment and speaker diarization; pip-installable with an `asr-bench` console command:**
+**v0.5.0 (on main). Local Whisper variants, NeMo, Hugging Face community models, optional fusion, and WhisperX word alignment and speaker diarization; pip-installable with an `asr-bench` console command:**
 - `small` (244M, ~470MB)
 - `medium` (769M, ~1.5GB)
 - `large-v3` (1550M, ~3.1GB)
@@ -31,8 +31,9 @@ New in v0.2: MER/WIL metrics, per-clip S/D/I counts, `--show-alignment`, and the
 New in v0.3: WhisperX word-level alignment, speaker-labeled VTT, DER scoring, and
 word-timestamp sidecars. See [WhisperX (word alignment + diarization)](#whisperx-word-alignment--diarization-optional) below.
 
-See [SPEC.md](./SPEC.md) for the full roadmap (Canary-Qwen + NVIDIA NeMo,
-multi-language coverage, hand-corrected reference sets).
+NeMo (Parakeet, Canary-Qwen) and the v0.5 community models are on main.
+See [SPEC.md](./SPEC.md) for what is still open (multi-language coverage,
+hand-corrected reference sets).
 
 ## What it measures
 
@@ -150,7 +151,34 @@ With explicit model selection:
 python asr_bench.py --corpus ./test-corpus --models small,medium,large-v3
 ```
 
-Output goes to stdout (markdown) and `./report/<timestamp>.md`.
+Output goes to stdout (markdown) and `./report/<timestamp>.md`. By default the same
+run also writes a companion **`./report/<timestamp>.html`**: a self-contained,
+offline page (no CDN — opens cleanly from `file://`) with:
+
+- A **My Local Stack / Hardware Winner** card (best WER on your corpus, plus RTFx, wall clock, VRAM).
+- An interactive **Monthly Local vs Cloud Cost Calculator** that uses each model's
+  measured RTFx from the run. Edit audio minutes/month, a reference cloud $/minute,
+  system/GPU wattage, and $/kWh — all labeled as editable assumptions, not live quotes.
+
+Use `--no-html` to skip the HTML file. With `--output path/to/report.md`, the HTML is
+written beside it as `path/to/report.html`.
+
+The winner card and calculator only cover your own hardware: hosted NIM runs
+(`--nim-api-key` / `--nim-ssl`) appear in the headline table only. A model that failed
+some clips cannot win.
+
+### Quick smoke test (first-time hardware check)
+
+Before benchmarking a multi-hour lecture corpus, verify GPU drivers and model downloads
+in a couple of minutes:
+
+```bash
+python asr_bench.py --corpus ./test-corpus --smoke
+```
+
+`--smoke` processes **only the first clip** with **`small`** and **`large-v3-turbo`**
+(the usual accuracy/speed bookends). An explicit `--models` or `--limit` still wins.
+Combine with `--device cpu` on a machine without CUDA.
 
 ### CPU-only run
 
@@ -367,7 +395,7 @@ asr-bench/
 ├── asr_bench.py           ← the script
 ├── whisperx_runner.py     ← standalone subprocess for WhisperX runs
 ├── test-corpus/           ← bring-your-own (gitignored except README)
-└── report/                ← timestamped markdown outputs (gitignored)
+└── report/                ← timestamped markdown + HTML outputs (gitignored)
 ```
 
 ## Ground-truth strategy — read this before trusting the WER numbers
@@ -512,6 +540,18 @@ NIM rows report WER, RTFx, and wall-clock like any engine. Because the model
 runs behind a gRPC service, VRAM is reported as *total* GPU memory in use
 (marked `*`) rather than a per-clip delta, and disk size shows `n/a`. Use
 `--models nim:<riva-model-name>` to benchmark an unregistered NIM model.
+
+<!-- local-ai-benchmark-suite:start -->
+## Local AI Benchmark Suite
+
+Part of a three-repo suite for benchmarking local AI models on your own hardware and your own files:
+
+| Repo | What it benchmarks |
+|---|---|
+| **[ocr-bench](https://github.com/Ryfter/ocr-bench)** | Local OCR & PDF-to-Markdown: benchmarks local PDF-to-Markdown and OCR engines on your own documents, scoring quality (unit checks, text similarity, tables, math, scholarly references, optional VLM judge) alongside warm latency, Total Wall, and VRAM/RSS. |
+| **[asr-bench](https://github.com/Ryfter/asr-bench)** | Local Speech-to-Text (ASR): benchmarks local speech recognition models on your own audio files with CLI execution and Markdown scorecards. |
+| **[bench-gauntlet](https://github.com/Ryfter/bench-gauntlet)** | Local LLMs: standalone, privacy-aware benchmarking harness for OpenAI-compatible endpoints that empirically rates which local LLM is best at which job and at what resource cost on your hardware. |
+<!-- local-ai-benchmark-suite:end -->
 
 ## License
 

@@ -1,5 +1,4 @@
 import asr_bench
-from pathlib import Path
 
 
 def _payload():
@@ -120,8 +119,10 @@ def test_rescore_against_reference_recomputes_metrics():
         notes="", disk_bytes=None, load_sec=0, clips=[c1],
     )
     ref_cues_by_clip = {"L.mp4": [asr_bench.Cue(0, 10, "the cat sat")]}
+    c1.cer = 0.99
     rescored = asr_bench.rescore_against_reference([m1], ref_cues_by_clip)
     assert abs(rescored[0].clips[0].wer) < 1e-9   # perfect match -> 0 WER
+    assert abs(rescored[0].clips[0].cer) < 1e-9   # 968a201 added cer; rescore left it stale
 
 
 def test_rescore_does_not_mutate_original():
@@ -148,8 +149,10 @@ def test_rescore_unmatched_clip_is_nan():
         model_id="a", display="A", fw_name="a", params="1", developer="d", languages="en",
         notes="", disk_bytes=None, load_sec=0, clips=[c1],
     )
+    c1.cer = 0.5
     rescored = asr_bench.rescore_against_reference([m1], {})  # no ref for L.mp4
     assert math.isnan(rescored[0].clips[0].wer)
+    assert math.isnan(rescored[0].clips[0].cer)
 
 
 def test_render_fused_rescore_table_labeled_biased():
@@ -162,9 +165,15 @@ def test_render_fused_rescore_table_labeled_biased():
         model_id="a", display="A", fw_name="a", params="1", developer="d", languages="en",
         notes="", disk_bytes=None, load_sec=0, clips=[c1],
     )
+    m1.display = "Mod|A"
     md = asr_bench.render_fused_rescore_table([m1])
     assert "fused verbatim consensus" in md.lower()
     assert "biased" in md.lower()
+    row = next(line for line in md.splitlines() if "Mod\\" in line)
+    assert "Mod\\|A" in row
+    import re
+    split = re.compile(r"(?<!\\)\|")
+    assert len(split.split(row)) == len(split.split("| Model | WER% | MER% | WIL% |"))
 
 
 def test_verbatim_windows_do_not_duplicate_cue_text():
@@ -218,3 +227,36 @@ def test_run_fusion_stage_end_to_end(tmp_path, monkeypatch):
     assert (tmp_path / "Lecture_KB_Fused.jsonl").exists()
     assert "Fusion" in fusion_md
     assert rescored is not None
+
+
+def test_fusion_never_mixes_captions_from_different_clips(tmp_path, monkeypatch):
+    """A model that failed a.mp4 must not feed its b.mp4 captions into a.mp4."""
+    def clip(name, vtt):
+        path = tmp_path / vtt
+        path.write_text(f"WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n{vtt}\n", encoding="utf-8")
+        return asr_bench.ClipResult(
+            audio=name, audio_sec=2.0, transcribe_sec=1.0, rtfx=2.0, vram_peak_bytes=None,
+            hypothesis="x", reference_normalized="x", hypothesis_normalized="x",
+            wer=0.0, cue_count=1, vtt_path=str(path))
+
+    def model(model_id, clips):
+        return asr_bench.ModelResult(
+            model_id=model_id, display=model_id, fw_name=model_id, params="1", developer="d",
+            languages="en", notes="", disk_bytes=None, load_sec=0, clips=clips)
+
+    seen = []
+
+    def fake_fuse(**kwargs):
+        seen.append({k: v[0].text for k, v in kwargs["sources"].items()})
+        return asr_bench.FusionResult(verbatim_cues=[], kb_chunks=[], flags=[])
+
+    monkeypatch.setattr(asr_bench, "fuse_clip", fake_fuse)
+    pairs = [asr_bench.Pair(tmp_path / n, tmp_path / "missing.txt") for n in ("a.mp4", "b.mp4")]
+    results = [model("partial", [clip("b.mp4", "partial-b.vtt")]),
+               model("full", [clip("a.mp4", "full-a.vtt"), clip("b.mp4", "full-b.vtt")])]
+    asr_bench.run_fusion_stage(
+        results=results, pairs=pairs, backend=asr_bench.FakeLLMBackend(), profiles=["verbatim"],
+        base_label="full", context="", glossary="", window=25, overlap=5,
+        drift_threshold=0.4, rescore=False)
+    assert seen == [{"full": "full-a.vtt"},
+                    {"partial": "partial-b.vtt", "full": "full-b.vtt"}]

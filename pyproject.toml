@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "asr-bench"
-description = "Independent benchmarking tool for local speech-recognition models (Whisper, WhisperX, NIM)."
+description = "Independent benchmarking tool for local speech-recognition models (Whisper, WhisperX, NeMo, Hugging Face transformers, NIM)."
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
@@ -56,8 +56,14 @@ asr-bench = "asr_bench:main"
 # Single-file modules, kept flat so `python asr_bench.py` and `import asr_bench`
 # keep working exactly as before. whisperx_runner ships alongside so the
 # subprocess path can locate it next to asr_bench in site-packages.
-py-modules = ["asr_bench", "asr_compare", "whisperx_runner", "nemo_runner", "hf_runner"]
+py-modules = ["asr_bench", "asr_compare", "markdown_table", "whisperx_runner", "nemo_runner", "hf_runner", "asr_html_report", "runner_json"]
 packages = ["engines"]
 
 [tool.setuptools.dynamic]
 version = { attr = "asr_bench.__version__" }
+
+[tool.ruff.lint]
+# F: pyflakes, including F821 undefined names. E9: syntax errors.
+# E402 stays off (DLL path setup and the engines registry import on purpose).
+# E501 / UP stay off (style churn, not a repeated bug).
+select = ["F", "E9"]

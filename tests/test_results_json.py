@@ -212,13 +212,24 @@ def test_write_results_json_raises_on_stray_nan(tmp_path):
 
 
 def _fake_whisper_run(monkeypatch):
-    """Patch a fake whisperx adapter + known audio duration so main() runs torch-free."""
+    """Install a WhisperX engine whose adapter and duration are injected.
+
+    Patching asr_bench.make_whisperx_adapter does not reach WhisperXEngine.run
+    after 48258fa moved the call into engines/whisperx.py. On a machine with
+    .venv-whisperx the old patch still exited 0 (the real runner failed the clip
+    and the test never looked at clips)."""
     canned = asr_bench.WhisperXResult.from_dict(
         {"segments": [{"start": 0, "end": 2, "text": "hello world", "speaker": "SPEAKER_00"}],
          "speakers": ["SPEAKER_00"], "der": None, "language": "en"})
-    monkeypatch.setattr(asr_bench, "make_whisperx_adapter",
-                        lambda cfg: asr_bench.FakeWhisperXAdapter(canned))
-    monkeypatch.setattr(asr_bench, "_audio_duration_sec", lambda p: 2.0)
+
+    class _Stub(asr_bench.WhisperXEngine):
+        def __init__(self):
+            super().__init__(
+                adapter_factory=lambda cfg: asr_bench.FakeWhisperXAdapter(canned),
+                duration_fn=lambda p: 2.0,
+            )
+
+    monkeypatch.setitem(asr_bench.ENGINES, "whisperx", _Stub)
 
 
 def test_main_writes_json_sidecar_with_output(tmp_path, monkeypatch):
@@ -235,6 +246,9 @@ def test_main_writes_json_sidecar_with_output(tmp_path, monkeypatch):
     doc = json.loads(js.read_text(encoding="utf-8"))
     assert doc["schema_version"] == 1
     assert doc["models"][0]["model_id"] == "small+whisperx"
+    # A failed clip used to leave clips=[] and this test still passed.
+    assert doc["models"][0]["clips"][0]["hypothesis"] == "hello world"
+    assert doc["models"][0]["clips"][0]["audio_sec"] == 2.0
 
 
 def test_main_no_json_flag_skips_sidecar(tmp_path, monkeypatch):
@@ -260,6 +274,21 @@ def test_sidecar_clip_has_hallucination_fields():
     assert d["repeat_coverage"] == 0.6
     assert d["compression_ratio"] == 3.0
     assert d["hallucination_suspect"] is True
+
+
+def test_sidecar_clip_count_ignores_a_leading_empty_model():
+    """A LOAD FAILED row with clips=[] must not zero clips_count / total_audio_sec."""
+    empty = asr_bench.ModelResult(
+        model_id="canary-nim", display="Canary (NIM)", fw_name="", params="—",
+        developer="NVIDIA", languages="en", notes="LOAD FAILED", disk_bytes=None,
+        load_sec=0.0, engine="nim", clips=[],
+    )
+    ok = _wx_result_with_nan()
+    doc = asr_bench.build_results_document(
+        [empty, ok], corpus=Path("/c"), cfg=_doc_cfg(), args=_doc_args(),
+        gold_label="proxy", pairs=[], report_path=Path("r.md"), generated_at="t")
+    assert doc["run"]["clips_count"] == 1
+    assert doc["run"]["total_audio_sec"] == ok.total_audio_sec
 
 
 def test_sidecar_model_has_hallucination_rate():

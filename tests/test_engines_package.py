@@ -22,8 +22,24 @@ def test_importing_asr_bench_does_not_import_torch():
 
 
 def test_engine_modules_are_torch_free_at_import():
+    """Every engines/*.py module, not a hand-maintained tuple.
+
+    213e86e added engines/hf.py and updated the registry assertion, and left
+    this list without engines.hf. A new engine file that imports torch at
+    module scope would pass the old tuple.
+    """
     import importlib
-    for mod in ("engines.base", "engines.faster_whisper", "engines.nim",
-                "engines.whisperx", "engines.nemo"):
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent / "engines"
+    modules = sorted(
+        "engines." + path.stem
+        for path in root.glob("*.py")
+        if path.name != "__init__.py"
+    )
+    assert "engines.hf" in modules
+    for mod in modules:
         importlib.import_module(mod)
-    assert "torch" not in sys.modules
+        assert "torch" not in sys.modules, (
+            f"{mod} imported torch at module scope. Heavy imports stay inside "
+            "run() so `import asr_bench` stays torch-free."
+        )
