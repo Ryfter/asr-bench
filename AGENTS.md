@@ -355,7 +355,14 @@ Strips timing/cue numbers and joins cues into the plain `.txt` the scorer reads.
 - **Add a new WhisperX variant**: extend `MODELS` with `"engine": "whisperx"` and ensure the base model name (before `+whisperx`) maps to a valid faster-whisper model key.
 - **Add a new HF-transformers variant**: extend `MODELS` with `"engine": "hf"` + an `"hf_model"` key (the HuggingFace repo id), or use a `hf:<model>` ad-hoc id. Needs `.venv-hf`.
 - **Tests**: pytest suite under `tests/`. Run `python -m pytest`. 287 pass, 2 skipped (pyannote not installed in core venv — WhisperX diarization tests are subprocess-gated). The NeMo engine is unit-tested via fake adapters and **live-validated on the RTX 5090 (2026-06-07)**. The HF engine is unit-tested via fake adapters; its `run_hf` (transformers pipeline, CUDA) is **live-validated on the RTX 5090 (2026-06-08)**.
-- **Linting**: none yet — follow the style already in `asr_bench.py`
+- **Linting**: `ruff check` (`[tool.ruff.lint]` in `pyproject.toml` selects F and E9). Do not add a second linter. Fix undefined names; do not silence F821.
+
+## Enforced invariants
+
+Checked by `tests/test_repo_invariants.py`. Do not leave these as prose only.
+
+- `setup_*.ps1` stays pure ASCII. PowerShell 5.1 reads a no-BOM file as Windows-1252; a UTF-8 em dash is parsed as a quote (e9013d3).
+- Every `*_runner.py` is listed in `pyproject.toml` `py-modules`.
 
 ## Hard rules
 
