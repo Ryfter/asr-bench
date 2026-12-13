@@ -1,6 +1,6 @@
-# asr-bench — Codex Instructions
+# asr-bench — Agent Instructions
 
-This file is loaded automatically when Codex is opened at this path. Future sessions: read this first.
+Claude Code, Codex, Gemini/agy and other agents read this file natively. It is the single agent guide for this repo; there is no `CLAUDE.md` (a `CLAUDE.md` would stop Claude Code from reading this file). Future sessions: read this first.
 
 ## Project purpose
 
@@ -10,11 +10,11 @@ Independent benchmarking tool for local speech recognition models. CLI; markdown
 
 ## Repository
 
-- **Code:** https://github.com/Ryfter/asr-bench (private)
+- **Code:** https://github.com/Ryfter/asr-bench (public)
 - **Owner:** Ryfter (Kevin Rank)
 - **License:** MIT
 
-## Status — v0.4 (NeMo) merged to main; v0.5 community models **LIVE-VALIDATED on RTX 5090 (2026-06-08), ready to merge** on `feat/v0.5-community-models`
+## Status — v0.4 (NeMo) and v0.5 (community models) are merged to main
 
 | Model ID | Params | Disk | Run via |
 |---|---|---|---|
@@ -30,7 +30,7 @@ Independent benchmarking tool for local speech recognition models. CLI; markdown
 | `wav2vec2-conformer-large` | 600M | model cache (~n/a) | HF transformers (subprocess venv) |
 | `hf:<model>` | n/a | model cache (~n/a) | HF transformers (ad-hoc) |
 
-NeMo rows are **live-validated on the RTX 5090 (2026-06-07)**, merged to main. **Canary-Qwen is WER-only — no VTT** (no native timestamps; text-only row like NIM's `n/a`). The v0.5 community rows (`distil-large-v3.5`, the two `wav2vec2*` HF models) are **live-validated on the RTX 5090 (2026-06-08)** on `feat/v0.5-community-models`, ready to merge (see the v0.5 section + decision log). **distil-large-v3.5 matched Whisper Turbo's WER (6.8% vs 6.7%) at 1.5× the speed and 60% the VRAM** — the standout; the wav2vec2/Conformer CTC models score higher WER (no LM) but are very fast.
+NeMo rows are **live-validated on the RTX 5090 (2026-06-07)**, merged to main. **Canary-Qwen is WER-only — no VTT** (no native timestamps; text-only row like NIM's `n/a`). The v0.5 community rows (`distil-large-v3.5`, the two `wav2vec2*` HF models) are **live-validated on the RTX 5090 (2026-06-08)** and merged to main (see the decision log). **distil-large-v3.5 matched Whisper Turbo's WER (6.8% vs 6.7%) at 1.5× the speed and 60% the VRAM** — the standout; the wav2vec2/Conformer CTC models score higher WER (no LM) but are very fast.
 
 ### What works in v0.1
 - Multi-model benchmark with one report-per-run
@@ -93,8 +93,8 @@ All v0.3 work is **merged to main and pushed**. WhisperX + diarization was live-
 - **Median compute-latency column** — the headline table now shows **`s/aud-min (med)`** (median processing seconds per minute of audio) next to `RTFx (med)` — the human-intuitive complement that already lived in the sidecar (`median_sec_per_audio_min`) but had no report consumer.
 - **Markdown pipe-escaping** — `_md_escape` escapes `|` (and flattens newlines) in free-text table cells (model display, notes, clip filenames) so a literal `|` no longer splits a row into phantom columns.
 
-### What's new in v0.4 (NeMo / Canary-Qwen) — **live-validated on `feat/v0.4-nemo`, ready to merge**
-> **Live-validated on the RTX 5090 (2026-06-07).** Both models run end-to-end through the full asr_bench pipeline. Validated version triple: **Python 3.12 · torch 2.11.0+cu128 · nemo_toolkit 2.7.3**. Measured peak VRAM: **Parakeet ~8.3 GB, Canary-Qwen ~9.8 GB**. First-real-run results on a 6.8-min lecture (proxy reference): Parakeet WER 6.2% / RTFx 201.8× / VTT written; Canary-Qwen WER 7.2% / RTFx 5.57× / WER-only (no VTT); alongside Whisper Large V3 Turbo WER 6.7% / RTFx 111×. Three runner bugs the live run forced are fixed (pyarrow pre-import segfault, SALM tensor/`audio_lens` API, ffmpeg decode for mp4 — see decision log). Not yet merged to main.
+### What's new in v0.4 (NeMo / Canary-Qwen) — **merged to main**
+> **Live-validated on the RTX 5090 (2026-06-07).** Both models run end-to-end through the full asr_bench pipeline. Validated version triple: **Python 3.12 · torch 2.11.0+cu128 · nemo_toolkit 2.7.3**. Measured peak VRAM: **Parakeet ~8.3 GB, Canary-Qwen ~9.8 GB**. First-real-run results on a 6.8-min lecture (proxy reference): Parakeet WER 6.2% / RTFx 201.8× / VTT written; Canary-Qwen WER 7.2% / RTFx 5.57× / WER-only (no VTT); alongside Whisper Large V3 Turbo WER 6.7% / RTFx 111×. Three runner bugs the live run forced are fixed (pyarrow pre-import segfault, SALM tensor/`audio_lens` API, ffmpeg decode for mp4 — see decision log).
 
 - **NeMo is the 4th `Engine` family.** Two registered models: `parakeet-tdt-0.6b-v2` (Parakeet TDT 0.6B v2 — native word/segment timestamps → full VTT + `_Words_*.json`) and `canary-qwen-2.5b` (Canary-Qwen 2.5B — best-in-class English WER, **WER-only / no VTT**, text-only row like NIM's `n/a`). Plus `nemo:<model>` ad-hoc IDs (mirrors `nim:<name>`).
 - **Subprocess into a dedicated Python 3.12 `.venv-nemo`** (torch has no 3.14 wheels) via a new standalone `nemo_runner.py` — pure-JSON stdout, dual `stdout`→`stderr` redirect mirroring `whisperx_runner.py`. Provisioned by `setup_nemo_venv.ps1` (cu128 torch FIRST, then `nemo_toolkit[asr]`, verify CUDA). NeMo gets its **OWN** venv (not shared with `.venv-whisperx`) because of aggressive pins (numpy>=2.0, transformers, lightning).
@@ -293,7 +293,7 @@ python asr_bench.py --models large-v3-turbo,parakeet-tdt-0.6b-v2,canary-qwen-2.5
 # ad-hoc NeMo model not in the registry
 python asr_bench.py --models nemo:nvidia/canary-1b-flash
 ```
-Without `.venv-nemo`, NeMo models are skipped with a warning (other engines still run); override the venv path with `--nemo-python`. Parakeet emits a full VTT + `_Words_*.json`; Canary-Qwen is WER-only (no VTT). Code-complete on `feat/v0.4-nemo` — not yet live-validated.
+Without `.venv-nemo`, NeMo models are skipped with a warning (other engines still run); override the venv path with `--nemo-python`. Parakeet emits a full VTT + `_Words_*.json`; Canary-Qwen is WER-only (no VTT). Live-validated on the RTX 5090 (2026-06-07).
 
 ### Generate a context file template for fusion
 ```powershell
@@ -354,7 +354,7 @@ Strips timing/cue numbers and joins cues into the plain `.txt` the scorer reads.
 - **Add a new Whisper variant**: extend the `MODELS` dict (`"engine": "faster-whisper"`) + add an entry to `_MODEL_VRAM_COST` for batch sizing.
 - **Add a new WhisperX variant**: extend `MODELS` with `"engine": "whisperx"` and ensure the base model name (before `+whisperx`) maps to a valid faster-whisper model key.
 - **Add a new HF-transformers variant**: extend `MODELS` with `"engine": "hf"` + an `"hf_model"` key (the HuggingFace repo id), or use a `hf:<model>` ad-hoc id. Needs `.venv-hf`.
-- **Tests**: pytest suite under `tests/`. Run `python -m pytest`. 287 pass, 2 skipped (pyannote not installed in core venv — WhisperX diarization tests are subprocess-gated). The NeMo engine is unit-tested via fake adapters and **live-validated on the RTX 5090 (2026-06-07)**. The HF engine is unit-tested via fake adapters; its `run_hf` (transformers pipeline, CUDA) is **live-validation PENDING** on the RTX 5090.
+- **Tests**: pytest suite under `tests/`. Run `python -m pytest`. 287 pass, 2 skipped (pyannote not installed in core venv — WhisperX diarization tests are subprocess-gated). The NeMo engine is unit-tested via fake adapters and **live-validated on the RTX 5090 (2026-06-07)**. The HF engine is unit-tested via fake adapters; its `run_hf` (transformers pipeline, CUDA) is **live-validated on the RTX 5090 (2026-06-08)**.
 - **Linting**: none yet — follow the style already in `asr_bench.py`
 
 ## Hard rules
@@ -371,7 +371,7 @@ Strips timing/cue numbers and joins cues into the plain `.txt` the scorer reads.
 
 ## Decision log
 
-- **2026-05-30** — Split from canvas-toolchain as its own private repo. Audience broader than Canvas LMS.
+- **2026-05-30** — Split from canvas-toolchain as its own private repo. Audience broader than Canvas LMS. *(The repo is now public.)*
 - **2026-05-30** — v0.1 ships Whisper-only via faster-whisper. WhisperX deferred (pyannote auth complexity), Canary-Qwen deferred (NeMo's heavy install needs its own venv discipline). Better narrow + working than broad + broken.
 - **2026-05-30** — CLI + markdown only. No GUI. *(Output formats extended 2026-12-12, asr-bench-d001; "no GUI" stands.)*
 - **2026-05-30** — VAD filter on by default after observing the Whisper-Large 1-second-cue decoder lock on Week 14 Wednesday.
@@ -402,9 +402,5 @@ Strips timing/cue numbers and joins cues into the plain `.txt` the scorer reads.
 - **2026-06-08 (v0.5 — LIVE-VALIDATED on RTX 5090, ready to merge)** — Added community/open models in one spec across two phases (plus a Phase 0 refactor). Spec/plan under `docs/superpowers/`. Four locked decisions: **(1)** both phases ship under **one v0.5 spec** (distil is a trivial registry add; the HF engine is the real work — keeping them together gives faculty a single "community models" comparison in one report). **(2)** the **`engines/` package split is Phase 0** (finally done after being deferred through v0.4): shared types/writers moved to `engines/base.py`, each engine family is its own module, `engines/__init__.py` assembles `ENGINES`, and `asr_bench` re-exports everything so the public surface (`import asr_bench`, `python asr_bench.py`) stays byte-stable. The fifth engine family (HF) was the forcing function. **(3)** the HF engine gets its **own dedicated `.venv-hf`** (Python 3.12; torch has no 3.14 wheels) — not shared with `.venv-nemo`/`.venv-whisperx` to avoid pin collisions — and runs as a subprocess via standalone `hf_runner.py` with pure-JSON stdout + dual stdout→stderr redirect, mirroring `nemo_runner.py`. cu128-torch-first, ffmpeg up-front decode for non-wav, graceful pre-flight skip when no venv. **(4)** the **model shortlist is `distil-large-v3.5` + `wav2vec2-large-960h` + `wav2vec2-conformer-large`** (criteria: locally runnable, Python wrapper, timed segments output). distil runs through the **existing faster-whisper engine** (CT2 id `distil-large-v3.5` → `distil-whisper/distil-large-v3.5-ct2`, probe-confirmed loadable); the two wav2vec2/Conformer models run through the new **`HFTransformersEngine`** (transformers ASR pipeline, `return_timestamps="word"` → full VTT + `_Words_*.json`), plus `hf:<model>` ad-hoc ids. New CLI flag `--hf-python` (auto-detects `./.venv-hf`); `hf_python` added to the sidecar config (non-secret). Additive only — **`schema_version` stays 1**, `render_markdown` + JSON sidecar byte-stable, core stays torch-free (heavy imports live only inside `run_hf` / the adapter). 287 tests pass, 2 skipped. **Live-validated on the RTX 5090 (2026-06-08):** Python 3.12 · torch 2.11.0+cu128 · transformers 5.10.2; both HF models smoke-tested + a full 4-engine integration run on the 6.8-min lecture completed clean — **distil-large-v3.5 WER 6.8% / RTFx 203× / 456 MB** (matches Turbo's 6.7% at 1.5× speed, 60% VRAM — the win), wav2vec2-large-960h WER 19.4% / RTFx 328× / 1.6 GB, wav2vec2-conformer-large WER 14.5% / RTFx 208× / 2.9 GB. **ZERO `run_hf` live bugs** (vs 4 for NeMo, 3 for WhisperX) — the NeMo-mirrored runner patterns held first try. Ready to merge.
 
 - **2026-06-08 (post-v0.5 — deferred-items planning, NO code change)** — Recorded the analysis for the two remaining open items so it is not re-derived. **(1) Live-NIM validation** — unchanged activation sequence (full detail in `memory/validate-live-nim.md`): free **NGC** account → generate API key (`ngc.nvidia.com` → *Setup* → *Generate API Key*) → **local (preferred):** `docker login nvcr.io` (user `$oauthtoken`, password = the NGC key) → pull/run the Canary NIM image mapping gRPC (`-p 50051:50051 --gpus all`) → `python asr_bench.py --models large-v3-turbo,canary-nim --nim-url localhost:50051`; **remote (fallback):** reuse the same key as `--nim-api-key` with `--nim-url <host>:443 --nim-ssl` (no container). Success = a real `Canary (NIM)` WER/RTFx row, **not** `ALL CLIPS FAILED` / `LOAD FAILED`; then sanity-check the VTT cues + the `*` total-VRAM figure and delete the memory. All code paths have been implemented since 2026-05-31; the gate is purely a reachable server (the reference box has no container runtime). User leaning toward the local Docker Desktop route at work. **(2) PyInstaller binaries** — recorded the key scoping constraint: a PyInstaller bundle freezes **one** interpreter + its installed packages, so a frozen `asr-bench.exe` can only contain the **core faster-whisper engine** (`small`/`medium`/`large-v3`/`large-v3-turbo`/`distil-large-v3.5`) plus `compare` / `prepare-gold` / reporting. The WhisperX, NeMo, and HF engines run in **separate Python 3.12 venvs as subprocesses** (torch has no 3.14 wheels) and **cannot be bundled** — a frozen exe would still shell out to the `setup_*.ps1`-provisioned venvs + runner scripts sitting beside it. **Open decision (unmade, no spec/plan started): (A)** build a core-only binary (value = zero-Python-setup Whisper-variant benchmarking for non-technical faculty IT) **vs (B)** leave deferred (`pip install -e .` + the `asr-bench` console script already serves technical users, and a binary can't ship the GPU engines anyway). Honest lean is **B is defensible**; **A** only earns its keep if zero-setup distribution to non-Python users becomes a goal.
-
-## Cross-agent handoff note
-
-This file mirrors [`CLAUDE.md`](./CLAUDE.md) — they are kept in sync deliberately so Codex, Gemini, and Claude all start from the same project state. When you change one, mirror the substantive change (status, decisions, workflows) into the other. The only intended difference is this intro section (tool name).
-
 - **2026-12-12 (PR #10)** — A static offline HTML report is written beside every markdown report by default (asr-bench-d001). Still CLI only: the page has no server and runs no benchmarks.
+- **2026-12-12** — `AGENTS.md` is the single agent guide (grimdex-d057). The former `CLAUDE.md` is kept as `oldclaude.mdold`, a frozen copy that agents do not load; this supersedes the 2026-06-07 mirror rule. The repo is public.
