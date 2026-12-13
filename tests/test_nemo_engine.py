@@ -115,9 +115,9 @@ def test_main_skips_nemo_when_no_venv(tmp_path, monkeypatch, capsys):
     out = tmp_path / "r.md"
     monkeypatch.setattr("sys.argv", [
         "asr_bench.py", "--corpus", str(tmp_path),
-        "--models", "small,canary-qwen-2.5b", "--device", "cpu", "--output", str(out)])
+        "--models", "small,parakeet-tdt-0.6b-v2", "--device", "cpu", "--output", str(out)])
     rc = asr_bench.main()
     assert rc == 0
     err = capsys.readouterr().err
-    assert "canary-qwen-2.5b" in err and "setup_nemo_venv" in err
+    assert "parakeet-tdt-0.6b-v2" in err and "setup_nemo_venv" in err
     assert out.is_file()

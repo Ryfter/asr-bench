@@ -67,7 +67,8 @@ def test_diarize_warning_names_the_community_model(tmp_path, monkeypatch, capsys
     monkeypatch.delenv("HUGGINGFACE_TOKEN", raising=False)
     monkeypatch.setattr(
         "sys.argv",
-        ["asr_bench.py", "--models", "small+whisperx", "--corpus", str(tmp_path), "--no-json"],
+        ["asr_bench.py", "--models", "small+whisperx", "--corpus", str(tmp_path), "--no-json",
+         "--whisperx-python", "fake-python"],
     )
     rc = asr_bench.main()
     assert rc == 2  # empty corpus, after the warning

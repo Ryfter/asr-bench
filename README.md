@@ -177,6 +177,10 @@ The winner card and calculator only cover your own hardware: hosted NIM runs
 (`--nim-api-key` / `--nim-ssl`) appear in the headline table only. A model that failed
 some clips cannot win.
 
+Without `--models`, a run uses every model that fits this computer **and** is already set
+up, and says how much it will download first. A model that won't fit is skipped with the
+reason; `--force` runs it anyway.
+
 ### Quick smoke test (first-time hardware check)
 
 Before benchmarking a multi-hour lecture corpus, verify GPU drivers and model downloads

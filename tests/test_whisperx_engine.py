@@ -45,6 +45,7 @@ def test_main_whisperx_end_to_end(tmp_path, monkeypatch):
     out = tmp_path / "report.md"
     monkeypatch.setattr("sys.argv", [
         "asr_bench.py", "--corpus", str(tmp_path), "--models", "small+whisperx",
+        "--whisperx-python", "fake-python",
         "--device", "cpu", "--no-diarize", "--output", str(out)])
     rc = asr_bench.main()
     assert rc == 0

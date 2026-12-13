@@ -7,7 +7,7 @@ import os
 import platform
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 import machine_info
 from engines.base import _HAS_NVML, _NVML_DEVICE_COUNT
@@ -94,7 +94,7 @@ def weights_cached(entry: dict, cache_dir: Optional[Path] = None) -> bool:
 
 def is_set_up(engine: str, pythons: Dict[str, Optional[str]]) -> bool:
     """Is this engine's environment there? Nothing is installed by asking."""
-    if engine == "faster-whisper":
+    if engine not in ("nemo", "hf", "whisperx"):
         return True
     if pythons.get(engine):
         return True
@@ -102,12 +102,52 @@ def is_set_up(engine: str, pythons: Dict[str, Optional[str]]) -> bool:
     from engines.nemo import _default_nemo_python
     from engines.whisperx import _default_whisperx_python
     default = {"nemo": _default_nemo_python, "hf": _default_hf_python,
-               "whisperx": _default_whisperx_python}.get(engine)
-    if default is None:
-        return False
+               "whisperx": _default_whisperx_python}[engine]
     if engine == "whisperx" and importlib.util.find_spec("torch") is not None:
         return True
     return default() is not None
+
+
+def select_models(requested: Optional[List[str]], models: dict, m: MachineInfo,
+                  device: str, pythons: Dict[str, Optional[str]], force: bool,
+                  resolve: Callable[[str], dict]) -> Tuple[List[str], List[dict]]:
+    """(ids to run, skipped). requested=None means the user named no models."""
+    ids = requested
+    if ids is None:
+        ids = [mid for mid, entry in models.items() if entry["engine"] != "nim"]
+    run: List[str] = []
+    skipped: List[dict] = []
+    for mid in ids:
+        entry = resolve(mid)
+        v = evaluate(entry, m, device, cached=weights_cached(entry))
+        verdict, reason = None, v.reason
+        if requested is None:
+            # "unknown" stays in: a failed probe must not block anything.
+            if v.status not in ("fits", "unknown"):
+                verdict = v.status
+        elif v.status == "wont_fit" and not force:
+            verdict = "wont_fit"
+        if verdict is None and not is_set_up(entry["engine"], pythons):
+            verdict = "not_set_up"
+            engine = entry["engine"]
+            reason = (f"no .venv-{engine} found: run `asr-bench setup {engine}` "
+                      f"(or setup_{engine}_venv.ps1)")
+        if verdict is None:
+            run.append(mid)
+        else:
+            skipped.append({"model_id": mid, "display": entry["display"],
+                            "verdict": verdict, "reason": reason})
+    return run, skipped
+
+
+def download_note(entries: List[dict]) -> Optional[str]:
+    """One line naming what a run is about to download, or None."""
+    missing = [e for e in entries if e.get("needs") and not weights_cached(e)]
+    if not missing:
+        return None
+    sizes = {tuple(e["needs"]["repos"]): e["needs"]["download_gib"] for e in missing}
+    names = ", ".join(e["display"] for e in missing)
+    return f"Weights to download: {sum(sizes.values()):.1f} GiB ({names})"
 
 
 _LABELS = {"fits": "fits", "might_fit": "might fit", "wont_fit": "won't fit",
