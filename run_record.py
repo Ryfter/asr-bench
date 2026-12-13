@@ -5,6 +5,7 @@ import hashlib
 import importlib.metadata
 import re
 import subprocess
+import sys
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -13,15 +14,33 @@ _PACKAGES = {"faster-whisper": "faster-whisper", "whisperx": "whisperx",
 
 
 def audio_digests(pairs) -> Dict[str, str]:
-    """audio file name -> sha256 of its bytes."""
+    """audio path -> sha256 of its bytes. A file that can't be read is left out."""
     out: Dict[str, str] = {}
     for pair in pairs:
         h = hashlib.sha256()
-        with Path(pair.audio).open("rb") as f:
-            for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                h.update(chunk)
-        out[Path(pair.audio).name] = h.hexdigest()
+        try:
+            with Path(pair.audio).open("rb") as f:
+                for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                    h.update(chunk)
+        except OSError as e:
+            print(f"WARNING: could not read {pair.audio} for the audio fingerprint: {e}",
+                  file=sys.stderr)
+            continue
+        out[str(pair.audio)] = h.hexdigest()
     return out
+
+
+def add_audio_ids(document: dict, digests: Dict[str, str]) -> None:
+    """Give each clip an id made from its audio, which --shareable shows instead
+    of the file name. Two different recordings with one name get none."""
+    by_name: Dict[str, set] = {}
+    for path, digest in digests.items():
+        by_name.setdefault(Path(path).name, set()).add(digest)
+    for model in document.get("models", []):
+        for clip in model.get("clips", []):
+            found = by_name.get(Path(clip.get("audio", "")).name, ())
+            if len(found) == 1:
+                clip["audio_id"] = f"clip-{next(iter(found))[:8]}"
 
 
 def audio_fingerprint(digests: Dict[str, str]) -> str:
@@ -81,7 +100,7 @@ def _hide_local_model(item: dict) -> dict:
     return item
 
 
-def shareable_copy(document: dict, digests: Dict[str, str]) -> dict:
+def shareable_copy(document: dict) -> dict:
     """The results without transcripts, file names or paths."""
     run = document.get("run", {})
     safe_run = _pick(run, _RUN_KEYS)
@@ -93,8 +112,7 @@ def shareable_copy(document: dict, digests: Dict[str, str]) -> dict:
         safe = _hide_local_model(_pick(model, _MODEL_KEYS))
         safe["clips"] = []
         for i, clip in enumerate(model.get("clips", []), start=1):
-            digest = digests.get(Path(clip.get("audio", "")).name)
-            name = f"clip-{digest[:8]}" if digest else f"clip-{i}"
+            name = clip.get("audio_id") or f"clip-{i}"
             safe["clips"].append(dict(_pick(clip, _CLIP_KEYS), audio=name))
         models.append(safe)
     return {"schema_version": document.get("schema_version"),

@@ -20,7 +20,7 @@ param(
     [string]$CudaIndex = "cu128"
 )
 
-py -3.12 "$PSScriptRoot\asr_setup.py" nemo --cuda-index $CudaIndex
+py -3 "$PSScriptRoot\asr_setup.py" nemo --cuda-index $CudaIndex
 if ($LASTEXITCODE -eq 0) {
     Write-Host ""
     Write-Host "Next: python asr_bench.py --models large-v3-turbo,parakeet-tdt-0.6b-v2 --limit 1"

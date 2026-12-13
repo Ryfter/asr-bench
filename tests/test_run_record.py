@@ -20,7 +20,7 @@ def test_fingerprint_ignores_names_and_folders_but_not_bytes(tmp_path):
     a = run_record.audio_digests(_pairs(tmp_path / "one", ["a.wav", "b.wav"], [b"AA", b"BB"]))
     b = run_record.audio_digests(_pairs(tmp_path / "two", ["z.wav", "y.wav"], [b"AA", b"BB"]))
     c = run_record.audio_digests(_pairs(tmp_path / "three", ["a.wav", "b.wav"], [b"AA", b"BC"]))
-    assert set(a) == {"a.wav", "b.wav"}
+    assert {Path(p).name for p in a} == {"a.wav", "b.wav"}
     assert run_record.audio_fingerprint(a) == run_record.audio_fingerprint(b)
     assert run_record.audio_fingerprint(a) != run_record.audio_fingerprint(c)
 

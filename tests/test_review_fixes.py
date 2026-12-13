@@ -53,6 +53,6 @@ def test_relative_local_model_paths_are_hidden(tmp_path, monkeypatch):
     for name in ("private/m", "models/someone/m"):
         doc = {"schema_version": 1, "run": {},
                "models": [{"model_id": f"hf:{name}", "display": f"HF ({name})"}]}
-        out = run_record.shareable_copy(doc, {})
+        out = run_record.shareable_copy(doc)
         assert out["models"][0]["model_id"] == "hf:local-model", name
         assert out["models"][0]["display"] == "hf:local-model", name

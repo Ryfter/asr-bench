@@ -16,7 +16,7 @@ param(
     [string]$CudaIndex = "cu128"
 )
 
-py -3.12 "$PSScriptRoot\asr_setup.py" whisperx --cuda-index $CudaIndex
+py -3 "$PSScriptRoot\asr_setup.py" whisperx --cuda-index $CudaIndex
 if ($LASTEXITCODE -eq 0) {
     Write-Host ""
     Write-Host "For speaker labels: set HF_TOKEN (or pass --hf-token) and accept the gated"

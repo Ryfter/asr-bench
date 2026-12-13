@@ -1821,7 +1821,8 @@ def main() -> int:
     for model_id in requested:
         entry = resolve_model_entry(model_id)
         v = fit.evaluate(entry, machine, device, cached=fit.weights_cached(entry))
-        if explicit and v.status != "fits":
+        # NIM and ad-hoc models record no requirements; there is nothing to warn about.
+        if explicit and v.status != "fits" and (entry.get("needs") or entry.get("untested")):
             print(f"WARNING: {model_id}: {v.reason}", file=sys.stderr)
     if not requested:
         print("ERROR: no runnable models left. See `asr-bench check`.", file=sys.stderr)
@@ -1858,6 +1859,8 @@ def main() -> int:
     print(f"Discovered {len(pairs)} clip(s) under {corpus}:")
     for p in pairs:
         print(f"  - {p.audio.name} ({p.audio.stat().st_size / 1e6:.1f}MB) <- ref {p.reference.name}")
+    # Hashed before the run: a recording moved during a long run must not cost the results.
+    digests = run_record.audio_digests(pairs) if args.json else {}
 
     if args.compute_type == "auto":
         args.compute_type = "float16" if device == "cuda" else "int8"
@@ -1961,7 +1964,6 @@ def main() -> int:
             results_dir = Path(__file__).resolve().parent / "results"
             results_dir.mkdir(exist_ok=True)
             json_path = results_dir / f"{output_path.stem}.json"
-        digests = run_record.audio_digests(pairs)
         runtimes = {}
         for model_id in requested:
             engine = resolve_model_entry(model_id)["engine"]
@@ -1971,12 +1973,16 @@ def main() -> int:
             results, corpus=corpus, cfg=cfg, args=args, gold_label=gold_label,
             pairs=pairs, report_path=output_path, generated_at=generated_at,
             machine=machine_info.machine_record(machine), skipped=skipped,
-            fingerprint=run_record.audio_fingerprint(digests), runtimes=runtimes)
+            # part of the audio would give a fingerprint that matches nothing
+            fingerprint=(run_record.audio_fingerprint(digests)
+                         if len(digests) == len({str(p.audio) for p in pairs}) else None),
+            runtimes=runtimes)
+        run_record.add_audio_ids(document, digests)
         write_results_json(document, json_path)
         print(f"Saved results JSON to {json_path}")
         if args.shareable:
             shareable_path = json_path.with_name(f"{json_path.stem}.shareable.json")
-            write_results_json(run_record.shareable_copy(document, digests), shareable_path)
+            write_results_json(run_record.shareable_copy(document), shareable_path)
             print(f"Saved shareable results to {shareable_path}")
 
     # Last, and never fatal: the benchmark data is already on disk.

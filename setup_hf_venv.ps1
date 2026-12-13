@@ -17,7 +17,7 @@ param(
     [string]$CudaIndex = "cu128"
 )
 
-py -3.12 "$PSScriptRoot\asr_setup.py" hf --cuda-index $CudaIndex
+py -3 "$PSScriptRoot\asr_setup.py" hf --cuda-index $CudaIndex
 if ($LASTEXITCODE -eq 0) {
     Write-Host ""
     Write-Host "Next: python asr_bench.py --models large-v3-turbo,wav2vec2-large-960h --limit 1"

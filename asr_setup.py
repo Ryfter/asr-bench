@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 FAMILIES = ("whisperx", "nemo", "hf")
 
@@ -24,11 +24,23 @@ _REPORTED = {"whisperx": "whisperx", "nemo": "nemo_toolkit", "hf": "transformers
 _TORCH_INDEX = "https://download.pytorch.org/whl/"
 
 
+def venv_root(folder: Optional[Path] = None) -> Path:
+    """Where the .venv-* folders live: the checkout, or ~/.asr-bench when the
+    package is installed, so they stay out of Python's own packages folder."""
+    folder = Path(folder or Path(__file__).resolve().parent)
+    if {"site-packages", "dist-packages"} & set(folder.parts):
+        return Path.home() / ".asr-bench"
+    return folder
+
+
 def find_python312(system: str) -> List[str]:
     if tuple(sys.version_info[:2]) == (3, 12):
         return [sys.executable]
     command = ["py", "-3.12"] if system == "Windows" else ["python3.12"]
-    if shutil.which(command[0]):
+    # On Windows the `py` launcher can be there without any 3.12 behind it.
+    if shutil.which(command[0]) and (
+            system != "Windows"
+            or subprocess.run(command + ["-c", ""], capture_output=True).returncode == 0):
         return command
     raise RuntimeError("Python 3.12 not found. The engine packages have no wheels for "
                        "newer Python; install Python 3.12 and run this again.")
@@ -68,7 +80,7 @@ def setup_main(argv: List[str]) -> int:
                     help="PyTorch CUDA build (cu128, cu124 or cpu). Ignored on macOS.")
     args = ap.parse_args(argv)
     system = platform.system()
-    root = Path(__file__).resolve().parent
+    root = venv_root()
     try:
         python = find_python312(system)
     except RuntimeError as e:

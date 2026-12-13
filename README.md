@@ -277,6 +277,9 @@ asr-bench setup whisperx   # or: nemo, hf
 asr-bench setup nemo --cuda-index cu124   # older CUDA toolkit (or: cpu)
 ```
 
+From a source checkout the environments are created in the checkout. From an
+installed package they are created in `~/.asr-bench`.
+
 The PowerShell scripts below do the same thing:
 
 ```powershell

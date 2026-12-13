@@ -5,6 +5,8 @@ import argparse
 import importlib.util
 import os
 import platform
+import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
@@ -174,7 +176,8 @@ _LABELS = {"fits": "fits", "might_fit": "might fit", "wont_fit": "won't fit",
            "untested": "untested", "unknown": "unknown"}
 
 
-def check_lines(models: dict, m: MachineInfo, device: str) -> List[str]:
+def check_lines(models: dict, m: MachineInfo, device: str,
+                pythons: Optional[Dict[str, Optional[str]]] = None) -> List[str]:
     out = [f"{m.label}: {describe(m)}" if m.label else describe(m)]
     if m.vram_bytes and not m.nvml:
         out.append(GPU_HINT)
@@ -188,7 +191,7 @@ def check_lines(models: dict, m: MachineInfo, device: str) -> List[str]:
             tail = "downloaded" if cached else f"download {size} GiB"
         else:
             tail = v.reason
-        if not is_set_up(entry["engine"], {}):
+        if not is_set_up(entry["engine"], pythons or {}):
             tail += f"   not set up: asr-bench setup {entry['engine']}"
         out.append(f"{entry['display']:<36} {_LABELS[v.status]:<10} {v.basis:<9} {tail}")
     return out
@@ -213,8 +216,16 @@ def check_main(argv: List[str], models: dict) -> int:
         description="Which models fit this computer? Downloads and installs nothing.")
     ap.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     ap.add_argument("--machine-label", default=None, help="Name for this computer.")
+    for engine in ("whisperx", "nemo", "hf"):
+        ap.add_argument(f"--{engine}-python", default=None,
+                        help=f"Your own {engine} environment, as for a benchmark run.")
     args = ap.parse_args(argv)
+    pythons = {e: getattr(args, f"{e}_python") for e in ("whisperx", "nemo", "hf")}
+    for engine, path in pythons.items():
+        if path and not (Path(path).is_file() or shutil.which(path)):
+            print(f"ERROR: --{engine}-python: no such file: {path}", file=sys.stderr)
+            return 2
     device = default_device() if args.device == "auto" else args.device
     m = machine_info.detect_machine(download_disk(), label=args.machine_label)
-    print("\n".join(check_lines(models, m, device)))
+    print("\n".join(check_lines(models, m, device, pythons)))
     return 0

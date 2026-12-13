@@ -9,7 +9,7 @@ S = "SECRET"
 
 
 def _document():
-    clip = {"audio": f"{S}-lecture.mp4", "audio_sec": 60.0, "transcribe_sec": 2.0, "rtfx": 30.0,
+    clip = {"audio": f"{S}-lecture.mp4", "audio_id": "clip-01234567", "audio_sec": 60.0, "transcribe_sec": 2.0, "rtfx": 30.0,
             "wer": 0.1, "hypothesis": S, "reference_normalized": S, "hypothesis_normalized": S,
             "speaker_segments": [{"start": 0, "end": 1, "speaker": S}], "vtt_path": f"/{S}/a.vtt",
             "reference_label": S, "new_field": S}
@@ -34,7 +34,7 @@ def _document():
 
 
 def test_nothing_private_survives(tmp_path):
-    out = run_record.shareable_copy(_document(), {f"{S}-lecture.mp4": "0123456789abcdef"})
+    out = run_record.shareable_copy(_document())
     assert S not in json.dumps(out)
     assert out["models"][0]["model_id"] == "hf:local-model"
     assert out["models"][0]["clips"][0]["audio"] == "clip-01234567"
@@ -47,7 +47,7 @@ def test_nothing_private_survives(tmp_path):
 def test_hub_ids_are_kept():
     doc = _document()
     doc["models"][0].update(model_id="hf:org/name", display="HF (org/name)")
-    out = run_record.shareable_copy(doc, {})
+    out = run_record.shareable_copy(doc)
     assert out["models"][0]["model_id"] == "hf:org/name"
     assert out["models"][0]["display"] == "HF (org/name)"
 

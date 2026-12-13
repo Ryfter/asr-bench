@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -76,8 +77,46 @@ def _machine(doc: dict) -> Optional[dict]:
 
 
 def _machines_differ(docs: List[dict]) -> bool:
+    """Different hardware, or two different names. A name given to one run only
+    does not make the same computer into two."""
     seen = [m for m in (_machine(d) for d in docs) if m]
-    return any(m != seen[0] for m in seen[1:])
+    if len({m["label"] for m in seen if m.get("label")}) > 1:
+        return True
+    hardware = [{k: v for k, v in m.items() if k != "label"} for m in seen]
+    return any(h != hardware[0] for h in hardware[1:])
+
+
+# what a --shareable file shows in place of a recording's name
+_HIDDEN_NAME = re.compile(r"^clip-(?:[0-9a-f]{8}|\d+)$")
+
+
+def _clip_names(docs: List[dict]) -> Dict[str, str]:
+    """audio id -> file name, from the runs that still have names."""
+    names: Dict[str, str] = {}
+    for d in docs:
+        for m in d.get("models", []):
+            for c in m.get("clips", []):
+                name = Path(c.get("audio", "")).name
+                if c.get("audio_id") and not _HIDDEN_NAME.match(name):
+                    names.setdefault(c["audio_id"], name)
+    return names
+
+
+def _unmatched_clip_warnings(docs: List[dict], names: Dict[str, str]) -> List[str]:
+    hidden: List[str] = []
+    named = False
+    for d in docs:
+        for m in d.get("models", []):
+            for c in m.get("clips", []):
+                name = Path(c.get("audio", "")).name
+                if not _HIDDEN_NAME.match(name):
+                    named = True
+                elif name not in names:
+                    hidden.append(d.get("_source_label", "?"))
+    if not (named and hidden):
+        return []
+    return [f"per-recording rows can't be matched: {', '.join(sorted(set(hidden)))} "
+            "hides recording names, and no other run here says which is which"]
 
 
 def _run_labels(docs: List[dict]) -> List[str]:
@@ -109,7 +148,10 @@ def _mismatch_warnings(docs: List[dict]) -> List[str]:
             if audio != base_audio:
                 out.append(f"test audio differs: {label} and {base_label} did not "
                            "use the same recordings")
-        elif run.get("corpus") != base.get("corpus"):
+        elif "corpus" not in run or "corpus" not in base:
+            out.append(f"test audio can't be checked: {label} and {base_label} do not "
+                       "both record what they used")
+        elif run["corpus"] != base["corpus"]:
             out.append(f"corpus differs: {label} used {run.get('corpus')!r} "
                        f"(baseline {base_label} used {base.get('corpus')!r})")
         cfg = run.get("config", {})
@@ -197,6 +239,7 @@ def compare_runs(docs: List[dict], *, mode: str, per_clip: bool = False) -> dict
                 display[mid] = item.get("display", mid)
         skips.append(why)
 
+    clip_names = _clip_names(docs)
     models: List[dict] = []
     for mid in order:
         present_in = [i for i, idx in enumerate(per_run) if mid in idx]
@@ -226,6 +269,7 @@ def compare_runs(docs: List[dict], *, mode: str, per_clip: bool = False) -> dict
                 if cm is not None:
                     for c in cm.get("clips", []):
                         name = Path(c.get("audio", "")).name
+                        name = clip_names.get(name, name)
                         if name in cmap:
                             print(f"warning: duplicate clip basename {name!r} in "
                                   f"run {runs[ri]['label']!r}; per-clip view keeps "
@@ -236,7 +280,9 @@ def compare_runs(docs: List[dict], *, mode: str, per_clip: bool = False) -> dict
         models.append(entry)
 
     report: dict = {"mode": mode, "runs": runs, "metrics": metrics,
-                    "models": models, "warnings": _mismatch_warnings(docs),
+                    "models": models,
+                    "warnings": _mismatch_warnings(docs) + (
+                        _unmatched_clip_warnings(docs, clip_names) if per_clip else []),
                     "per_clip": per_clip}
     return report
 
