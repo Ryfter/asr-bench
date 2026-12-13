@@ -71,7 +71,6 @@ def test_setup_scripts_fail_when_cuda_wheel_is_cpu_only():
 
 
 def test_emit_json_document_restores_stdout_when_produce_raises(monkeypatch):
-    real = sys.stdout
     buf = io.StringIO()
     monkeypatch.setattr(sys, "stdout", buf)
 

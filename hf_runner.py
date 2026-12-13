@@ -14,10 +14,9 @@ INSIDE run_hf so the helpers import cleanly anywhere for testing."""
 import argparse
 import os
 import time
-from typing import List, Optional
+from typing import List
 
 from runner_json import (
-    SAMPLE_RATE as _SAMPLE_RATE,
     coerce_timestamp as _num,
     emit_json_document,
     ffmpeg_to_wav,

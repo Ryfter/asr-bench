@@ -16,7 +16,7 @@ All heavy imports (torch/nemo) are INSIDE functions so the torch-free helpers
 import argparse
 import os
 import time
-from typing import List, Optional
+from typing import List
 
 from runner_json import (
     SAMPLE_RATE,
