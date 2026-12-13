@@ -212,13 +212,24 @@ def test_write_results_json_raises_on_stray_nan(tmp_path):
 
 
 def _fake_whisper_run(monkeypatch):
-    """Patch a fake whisperx adapter + known audio duration so main() runs torch-free."""
+    """Install a WhisperX engine whose adapter and duration are injected.
+
+    Patching asr_bench.make_whisperx_adapter does not reach WhisperXEngine.run
+    after 48258fa moved the call into engines/whisperx.py. On a machine with
+    .venv-whisperx the old patch still exited 0 (the real runner failed the clip
+    and the test never looked at clips)."""
     canned = asr_bench.WhisperXResult.from_dict(
         {"segments": [{"start": 0, "end": 2, "text": "hello world", "speaker": "SPEAKER_00"}],
          "speakers": ["SPEAKER_00"], "der": None, "language": "en"})
-    monkeypatch.setattr(asr_bench, "make_whisperx_adapter",
-                        lambda cfg: asr_bench.FakeWhisperXAdapter(canned))
-    monkeypatch.setattr(asr_bench, "_audio_duration_sec", lambda p: 2.0)
+
+    class _Stub(asr_bench.WhisperXEngine):
+        def __init__(self):
+            super().__init__(
+                adapter_factory=lambda cfg: asr_bench.FakeWhisperXAdapter(canned),
+                duration_fn=lambda p: 2.0,
+            )
+
+    monkeypatch.setitem(asr_bench.ENGINES, "whisperx", _Stub)
 
 
 def test_main_writes_json_sidecar_with_output(tmp_path, monkeypatch):
@@ -235,6 +246,9 @@ def test_main_writes_json_sidecar_with_output(tmp_path, monkeypatch):
     doc = json.loads(js.read_text(encoding="utf-8"))
     assert doc["schema_version"] == 1
     assert doc["models"][0]["model_id"] == "small+whisperx"
+    # A failed clip used to leave clips=[] and this test still passed.
+    assert doc["models"][0]["clips"][0]["hypothesis"] == "hello world"
+    assert doc["models"][0]["clips"][0]["audio_sec"] == 2.0
 
 
 def test_main_no_json_flag_skips_sidecar(tmp_path, monkeypatch):
