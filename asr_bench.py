@@ -135,6 +135,9 @@ from engines.nemo import (  # noqa: E402,F401
     make_nemo_adapter, _default_nemo_python, _nemo_runner_args, _NEMO_RUNNER_PATH,
     NeMoEngine,
 )
+import fit  # noqa: E402
+import machine_info  # noqa: E402
+import run_record  # noqa: E402
 from markdown_table import md_escape as _md_escape, md_row as _md_row  # noqa: E402
 from whisperx_runner import DEFAULT_DIARIZE_MODEL  # noqa: E402
 from engines.hf import (  # noqa: E402,F401
@@ -153,6 +156,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "99 (multilingual)",
         "fw_name": "small",
         "notes": "Real-time on CPU. Decent for clear single speaker.",
+        "needs": {"gpu_gib": 1.0, "ram_gib": 2, "download_gib": 0.5,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["Systran/faster-whisper-small"]},
     },
     "medium": {
         "engine": "faster-whisper",
@@ -162,6 +168,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "99 (multilingual)",
         "fw_name": "medium",
         "notes": "Production sweet spot. ~2-3x realtime on CPU.",
+        "needs": {"gpu_gib": 2.3, "ram_gib": 5, "download_gib": 1.5,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["Systran/faster-whisper-medium"]},
     },
     "large-v3": {
         "engine": "faster-whisper",
@@ -171,6 +180,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "99 (multilingual)",
         "fw_name": "large-v3",
         "notes": "State-of-art OpenAI accuracy. CPU is slow; GPU recommended.",
+        "needs": {"gpu_gib": 4.9, "ram_gib": 10, "download_gib": 3.1,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["Systran/faster-whisper-large-v3"]},
     },
     "large-v3-turbo": {
         "engine": "faster-whisper",
@@ -180,6 +192,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "99 (multilingual)",
         "fw_name": "large-v3-turbo",
         "notes": "Distilled large-v3. Accuracy close to large at medium-class speed.",
+        "needs": {"gpu_gib": 2.5, "ram_gib": 6, "download_gib": 1.6,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["mobiuslabsgmbh/faster-whisper-large-v3-turbo"]},
     },
     "distil-large-v3.5": {
         "engine": "faster-whisper",
@@ -189,6 +204,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "en",
         "fw_name": "distil-large-v3.5",   # CT2 id resolves to distil-whisper/distil-large-v3.5-ct2
         "notes": "Community distil fine-tune of large-v3 (English). faster-whisper/CT2.",
+        "needs": {"gpu_gib": 2.5, "ram_gib": 6, "download_gib": 1.5,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["distil-whisper/distil-large-v3.5-ct2"]},
     },
     "wav2vec2-large-960h": {
         "engine": "hf",
@@ -196,6 +214,9 @@ MODELS: Dict[str, Dict] = {
         "params": "315M", "developer": "Meta / facebook", "languages": "en",
         "hf_model": "facebook/wav2vec2-large-960h",
         "notes": "HF transformers CTC. Word timestamps via pipeline -> VTT.",
+        "needs": {"gpu_gib": 1.6, "ram_gib": 4, "download_gib": 1.3,
+                  "cpu_ok": True, "measured": "RTX 5090",
+                  "repos": ["facebook/wav2vec2-large-960h"]},
     },
     "wav2vec2-conformer-large": {
         "engine": "hf",
@@ -203,6 +224,9 @@ MODELS: Dict[str, Dict] = {
         "params": "600M", "developer": "Meta / facebook", "languages": "en",
         "hf_model": "facebook/wav2vec2-conformer-rope-large-960h-ft",
         "notes": "HF transformers Conformer-CTC. Word timestamps via pipeline -> VTT.",
+        "needs": {"gpu_gib": 2.9, "ram_gib": 6, "download_gib": 2.4,
+                  "cpu_ok": True, "measured": "RTX 5090",
+                  "repos": ["facebook/wav2vec2-conformer-rope-large-960h-ft"]},
     },
     "canary-nim": {
         "engine": "nim",
@@ -221,6 +245,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "en",
         "nemo_model": "nvidia/parakeet-tdt-0.6b-v2",
         "notes": "NeMo FastConformer-TDT. Native word/segment timestamps -> VTT.",
+        "needs": {"gpu_gib": 8.3, "ram_gib": 8, "download_gib": 2.5,
+                  "cpu_ok": True, "measured": "RTX 5090",
+                  "repos": ["nvidia/parakeet-tdt-0.6b-v2"]},
     },
     "canary-qwen-2.5b": {
         "engine": "nemo",
@@ -230,6 +257,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "en",
         "nemo_model": "nvidia/canary-qwen-2.5b",
         "notes": "NeMo SALM (FastConformer enc + Qwen3 dec). WER-only - no native timestamps.",
+        "needs": {"gpu_gib": 9.8, "ram_gib": 16, "download_gib": 5.0,
+                  "cpu_ok": False, "measured": "RTX 5090",
+                  "repos": ["nvidia/canary-qwen-2.5b"]},
     },
 }
 
@@ -270,6 +300,10 @@ def resolve_model_entry(model_id: str) -> Dict:
             "languages": base["languages"],
             "fw_name": size,
             "notes": "WhisperX: wav2vec2 word alignment + pyannote diarization.",
+            # Alignment and diarization models on top of the Whisper weights (estimate).
+            "needs": dict(base["needs"], gpu_gib=base["needs"]["gpu_gib"] + 3.0,
+                          ram_gib=base["needs"]["ram_gib"] + 4,
+                          download_gib=base["needs"]["download_gib"] + 0.4, measured=None),
         }
     m = _NIM_ADHOC_RE.match(model_id)
     if m:
@@ -1069,7 +1103,10 @@ def _config_to_dict(cfg: "RunConfig") -> Dict:
 def build_results_document(results: List["ModelResult"], *, corpus: Path,
                            cfg: "RunConfig", args: argparse.Namespace, gold_label: str,
                            pairs: List["Pair"], report_path: Path,
-                           generated_at: str) -> Dict:
+                           generated_at: str, machine: Optional[Dict] = None,
+                           skipped: Optional[List[Dict]] = None,
+                           fingerprint: Optional[str] = None,
+                           runtimes: Optional[Dict[str, Dict]] = None) -> Dict:
     """Build the JSON sidecar document (a plain, strictly-JSON-safe dict) from a
     completed run. Secrets are omitted; NaN/Inf become null."""
     ref_quality = ("gold" if gold_label.replace("*", "").strip().lower().startswith("gold")
@@ -1096,8 +1133,12 @@ def build_results_document(results: List["ModelResult"], *, corpus: Path,
             "vram_tracking": any(c.vram_peak_bytes is not None
                                  for r in results for c in r.clips),
             "config": _config_to_dict(cfg),
+            "machine": machine,
+            "skipped": skipped or [],
+            "audio_fingerprint": fingerprint,
         },
-        "models": [_model_to_dict(m) for m in results],
+        "models": [dict(_model_to_dict(m), runtime=(runtimes or {}).get(m.model_id))
+                   for m in results],
         "fusion": fusion,
     }
     return _json_sanitize(doc)
@@ -1539,6 +1580,12 @@ def main() -> int:
         return compare_main(argv[1:])
     if argv and argv[0] == "prepare-gold":
         return prepare_gold_main(argv[1:])
+    if argv and argv[0] == "setup":
+        from asr_setup import setup_main
+        return setup_main(argv[1:])
+    if argv and argv[0] == "check":
+        from fit import check_main
+        return check_main(argv[1:], MODELS)
     ap = argparse.ArgumentParser(
         description="Benchmark local Whisper variants on your own audio.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
@@ -1552,9 +1599,13 @@ def main() -> int:
     ap.add_argument(
         "--models",
         default=None,
-        help="Comma-separated model IDs (default: small,medium,large-v3,large-v3-turbo). "
-             "Choices: " + ", ".join(MODELS.keys()),
+        help="Comma-separated model IDs (default: every model that fits this computer "
+             "and is set up; see `asr-bench check`). Choices: " + ", ".join(MODELS.keys()),
     )
+    ap.add_argument("--force", action="store_true",
+                    help="Run models that the check says won't fit.")
+    ap.add_argument("--machine-label", default=None,
+                    help="Name for this computer in results, e.g. '2070 laptop'.")
     ap.add_argument(
         "--device",
         default="auto",
@@ -1635,6 +1686,9 @@ def main() -> int:
     ap.add_argument("--json", action=argparse.BooleanOptionalAction, default=True,
                     help="Write a machine-readable results JSON sidecar next to the report "
                          "(default on). results/<timestamp>.json, or <output>.json with --output.")
+    ap.add_argument("--shareable", action="store_true",
+                    help="Also write <results>.shareable.json: numbers and machine only, "
+                         "no transcripts, file names or paths.")
     ap.add_argument(
         "--html",
         action=argparse.BooleanOptionalAction,
@@ -1695,7 +1749,10 @@ def main() -> int:
             "(use a full run for corpus-wide numbers).",
             file=sys.stderr,
         )
-    args.models = args.models or "small,medium,large-v3,large-v3-turbo"
+    explicit = args.models is not None
+    if args.shareable and not args.json:
+        print("ERROR: --shareable is a copy of the results JSON; drop --no-json.", file=sys.stderr)
+        return 2
 
     if args.init_context is not None:
         dest = Path(args.init_context)
@@ -1711,7 +1768,7 @@ def main() -> int:
         print(f"ERROR: --corpus {corpus} is not a directory", file=sys.stderr)
         return 2
 
-    requested = [m.strip() for m in args.models.split(",") if m.strip()]
+    requested = [m.strip() for m in (args.models or "").split(",") if m.strip()]
     unknown = []
     for m in requested:
         try:
@@ -1743,46 +1800,49 @@ def main() -> int:
                 print(f"ERROR: {label} file not found: {pth}", file=sys.stderr)
                 return 2
         fusion_context, fusion_glossary = load_context(args.context, args.glossary)
-        if args.fuse_base not in requested:
-            print(
-                f"WARNING: --fuse-base '{args.fuse_base}' is not in --models ({', '.join(requested)}); "
-                f"its cues won't exist, so windows will have no timing anchor and drift checks won't fire.",
-                file=sys.stderr,
-            )
 
-    # Pre-flight: warn early if diarization is requested for whisperx models without a token.
+    # Which models run: see fit.select_models. Without --models, only those that
+    # fit and are set up. Nothing is installed here.
+    device = args.device
+    if device == "auto":
+        device = "cuda" if (_HAS_NVML and _NVML_DEVICE_COUNT > 0) else "cpu"
+    args.device = device
+
+    machine = machine_info.detect_machine(fit.download_disk(), label=args.machine_label)
+    pythons = {"whisperx": args.whisperx_python, "nemo": args.nemo_python, "hf": args.hf_python}
+    if device == "cpu" and machine.vram_bytes and not machine.nvml:
+        print(f"WARNING: running on the processor. {fit.GPU_HINT}", file=sys.stderr)
+    requested, skipped = fit.select_models(
+        requested if explicit else None, MODELS, machine, device, pythons,
+        args.force, resolve_model_entry)
+    for item in skipped:
+        print(f"WARNING: skipping {item['model_id']}: {item['reason']}"
+              f"{fit.skip_hint(item, explicit)}", file=sys.stderr)
+    for model_id in requested:
+        entry = resolve_model_entry(model_id)
+        v = fit.evaluate(entry, machine, device, cached=fit.weights_cached(entry))
+        # NIM and ad-hoc models record no requirements; there is nothing to warn about.
+        if explicit and v.status != "fits" and (entry.get("needs") or entry.get("untested")):
+            print(f"WARNING: {model_id}: {v.reason}", file=sys.stderr)
+    if not requested:
+        print("ERROR: no runnable models left. See `asr-bench check`.", file=sys.stderr)
+        return 2
+    args.models = requested
+
+    if args.fuse and args.fuse_base not in requested:
+        print(
+            f"WARNING: --fuse-base '{args.fuse_base}' is not in --models ({', '.join(requested)}); "
+            f"its cues won't exist, so windows will have no timing anchor and drift checks won't fire.",
+            file=sys.stderr,
+        )
+
+    # Warn early if diarization is requested for whisperx models without a token.
     wants_whisperx = any(resolve_model_entry(m)["engine"] == "whisperx" for m in requested)
     if wants_whisperx and args.diarize and not (
             args.hf_token or os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN")):
         print("WARNING: --diarize is on but no HF token found (--hf-token / HF_TOKEN). "
               "WhisperX will run alignment-only. Get a free token and accept the gated "
               f"{DEFAULT_DIARIZE_MODEL} model to enable diarization.", file=sys.stderr)
-
-    # Pre-flight: NeMo models need a .venv-nemo (or --nemo-python). Skip just those
-    # models (not the whole run) when absent, so Whisper/NIM models still benchmark.
-    nemo_requested = [m for m in requested if resolve_model_entry(m)["engine"] == "nemo"]
-    if nemo_requested and not (args.nemo_python or _default_nemo_python()):
-        print(f"WARNING: NeMo model(s) {', '.join(nemo_requested)} requested but no "
-              f".venv-nemo found and --nemo-python not given. Skipping them. "
-              f"Run setup_nemo_venv.ps1 to enable NeMo.", file=sys.stderr)
-        requested = [m for m in requested if m not in nemo_requested]
-        if not requested:
-            print("ERROR: no runnable models left after skipping NeMo "
-                  "(no .venv-nemo). See setup_nemo_venv.ps1.", file=sys.stderr)
-            return 2
-
-    # Pre-flight: HF-transformers models need a .venv-hf (or --hf-python). Skip
-    # just those models (not the whole run) when absent.
-    hf_requested = [m for m in requested if resolve_model_entry(m)["engine"] == "hf"]
-    if hf_requested and not (args.hf_python or _default_hf_python()):
-        print(f"WARNING: HF model(s) {', '.join(hf_requested)} requested but no "
-              f".venv-hf found and --hf-python not given. Skipping them. "
-              f"Run setup_hf_venv.ps1 to enable the HF engine.", file=sys.stderr)
-        requested = [m for m in requested if m not in hf_requested]
-        if not requested:
-            print("ERROR: no runnable models left after skipping HF "
-                  "(no .venv-hf). See setup_hf_venv.ps1.", file=sys.stderr)
-            return 2
 
     pairs = discover_pairs(corpus)
     if args.include:
@@ -1799,17 +1859,11 @@ def main() -> int:
     print(f"Discovered {len(pairs)} clip(s) under {corpus}:")
     for p in pairs:
         print(f"  - {p.audio.name} ({p.audio.stat().st_size / 1e6:.1f}MB) <- ref {p.reference.name}")
-
-    # Device resolution
-    device = args.device
-    if device == "auto":
-        device = "cuda" if (_HAS_NVML and _NVML_DEVICE_COUNT > 0) else "cpu"
-    args.device = device
+    # Hashed before the run: a recording moved during a long run must not cost the results.
+    digests = run_record.audio_digests(pairs) if args.json else {}
 
     if args.compute_type == "auto":
         args.compute_type = "float16" if device == "cuda" else "int8"
-    args.models = requested
-
     # Resolve --batch-size (auto → recommend based on free VRAM + queued models)
     if str(args.batch_size).lower() == "auto":
         if device != "cuda":
@@ -1860,6 +1914,10 @@ def main() -> int:
         max_speakers=args.max_speakers,
     )
 
+    note = fit.download_note([resolve_model_entry(m) for m in requested])
+    if note:
+        print(note, flush=True)
+
     results: List[ModelResult] = []
     for model_id in requested:
         entry = resolve_model_entry(model_id)
@@ -1906,11 +1964,26 @@ def main() -> int:
             results_dir = Path(__file__).resolve().parent / "results"
             results_dir.mkdir(exist_ok=True)
             json_path = results_dir / f"{output_path.stem}.json"
+        runtimes = {}
+        for model_id in requested:
+            engine = resolve_model_entry(model_id)["engine"]
+            runtimes[model_id] = run_record.runtime_info(
+                engine, args.compute_type, fit.engine_python(engine, pythons))
         document = build_results_document(
             results, corpus=corpus, cfg=cfg, args=args, gold_label=gold_label,
-            pairs=pairs, report_path=output_path, generated_at=generated_at)
+            pairs=pairs, report_path=output_path, generated_at=generated_at,
+            machine=machine_info.machine_record(machine), skipped=skipped,
+            # part of the audio would give a fingerprint that matches nothing
+            fingerprint=(run_record.audio_fingerprint(digests)
+                         if len(digests) == len({str(p.audio) for p in pairs}) else None),
+            runtimes=runtimes)
+        run_record.add_audio_ids(document, digests)
         write_results_json(document, json_path)
         print(f"Saved results JSON to {json_path}")
+        if args.shareable:
+            shareable_path = json_path.with_name(f"{json_path.stem}.shareable.json")
+            write_results_json(run_record.shareable_copy(document), shareable_path)
+            print(f"Saved shareable results to {shareable_path}")
 
     # Last, and never fatal: the benchmark data is already on disk.
     if args.html:

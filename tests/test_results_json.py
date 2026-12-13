@@ -239,6 +239,7 @@ def test_main_writes_json_sidecar_with_output(tmp_path, monkeypatch):
     md = tmp_path / "out" / "report.md"
     monkeypatch.setattr("sys.argv", [
         "asr_bench.py", "--corpus", str(tmp_path), "--models", "small+whisperx",
+        "--whisperx-python", "fake-python",
         "--device", "cpu", "--no-diarize", "--output", str(md)])
     assert asr_bench.main() == 0
     js = tmp_path / "out" / "report.json"
@@ -258,6 +259,7 @@ def test_main_no_json_flag_skips_sidecar(tmp_path, monkeypatch):
     md = tmp_path / "report.md"
     monkeypatch.setattr("sys.argv", [
         "asr_bench.py", "--corpus", str(tmp_path), "--models", "small+whisperx",
+        "--whisperx-python", "fake-python",
         "--device", "cpu", "--no-diarize", "--output", str(md), "--no-json"])
     assert asr_bench.main() == 0
     assert not (tmp_path / "report.json").exists()

@@ -88,6 +88,16 @@ stage, [Ollama](https://ollama.ai) is an additional optional dependency (only
 needed with `--llm ollama:...`). WhisperX is **not** a pip extra — it needs a
 separate Python ≤ 3.13 venv (see the WhisperX section below).
 
+### Check what your computer can run
+
+```bash
+asr-bench check
+```
+
+One line per model: **fits**, **might fit** or **won't fit**, whether that figure was measured
+or estimated, the download size, and the setup command if the engine is not installed. It
+downloads and installs nothing.
+
 ### Prepare your corpus
 
 Put audio files and their reference transcripts in matching pairs under one
@@ -166,6 +176,10 @@ written beside it as `path/to/report.html`.
 The winner card and calculator only cover your own hardware: hosted NIM runs
 (`--nim-api-key` / `--nim-ssl`) appear in the headline table only. A model that failed
 some clips cannot win.
+
+Without `--models`, a run uses every model that fits this computer **and** is already set
+up, and says how much it will download first. A model that won't fit is skipped with the
+reason; `--force` runs it anyway.
 
 ### Quick smoke test (first-time hardware check)
 
@@ -254,8 +268,19 @@ What it adds compared to plain Whisper:
 
 ### Setup
 
-WhisperX requires a Python ≤ 3.13 environment (PyTorch has no 3.14 wheels). The
-convenience script sets up the venv asr-bench auto-detects:
+WhisperX requires a Python 3.12 environment (PyTorch has no 3.14 wheels).
+Each optional engine has its own Python 3.12 environment. One command builds it on
+Windows, macOS or Linux:
+
+```bash
+asr-bench setup whisperx   # or: nemo, hf
+asr-bench setup nemo --cuda-index cu124   # older CUDA toolkit (or: cpu)
+```
+
+From a source checkout the environments are created in the checkout. From an
+installed package they are created in `~/.asr-bench`.
+
+The PowerShell scripts below do the same thing:
 
 ```powershell
 ./setup_whisperx_venv.ps1            # default CUDA build (cu128, RTX 50xx/Blackwell)
@@ -340,6 +365,12 @@ metrics, transcripts, and speaker/DER data — for cross-run aggregation. NaN
 values (e.g. DER on a non-diarized clip) serialize as `null`. Secrets
 (`hf_token`, `nim_api_key`) are never written. Opt out with `--no-json`.
 
+#### Sharing results
+
+`--shareable` also writes `<results>.shareable.json`: the numbers and the machine, with no
+transcripts, file names or paths. Neither file records your host name or user name. The
+machine label is whatever you pass to `--machine-label`.
+
 ### Hallucination signals
 
 Every run checks each clip for looping or fabricated output using two
@@ -384,6 +415,18 @@ are lower-is-better (improvement marked ✓); RTFx is higher-is-better. When any
 compared run has hallucination data, a `Halluc%` column appears (lower is better).
 Differing corpus or key config between runs is flagged as a ⚠️ warning (comparing
 WER across different corpora is not meaningful).
+
+#### Comparing computers
+
+Run the same recordings on each computer with `--machine-label`, then compare the results
+files (or their `--shareable` copies):
+
+```bash
+asr-bench compare desktop.json laptop.json mac.json
+```
+
+Each computer gets a column. A model a computer skipped says why, and you are warned if the
+recordings were not the same.
 
 ## What's in the box
 

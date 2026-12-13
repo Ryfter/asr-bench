@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+import asr_setup
 from engines.base import (
     Engine, ModelResult, ClipResult, Pair, RunConfig,
     load_reference_text, detect_reference_origin, normalize_for_wer,
@@ -141,7 +142,7 @@ def _default_whisperx_python() -> Optional[str]:
     """
     if os.environ.get("ASR_BENCH_IGNORE_LOCAL_VENV"):
         return None
-    root = Path(__file__).resolve().parent.parent
+    root = asr_setup.venv_root(Path(__file__).resolve().parent.parent)
     for rel in (".venv-whisperx/Scripts/python.exe", ".venv-whisperx/bin/python"):
         cand = root / rel
         if cand.is_file():

@@ -468,3 +468,84 @@ def test_compare_cer_absent_renders_dash_for_old_sidecar():
     rep = asr_compare.compare_runs([a, b], mode="delta")
     row = rep["models"][0]
     assert row["values"]["cer"] == [None, None]
+
+
+# ---- one column per machine -------------------------------------------------
+def _machine_doc(stem, label=None, *, gpu="RTX 5090", fingerprint="f" * 64,
+                 device="cuda", corpus="test-corpus", models=None, skipped=None):
+    doc = _doc(stem, corpus=corpus, models=[_model("m")] if models is None else models,
+               config={"device": device, "compute_type": "float16" if device == "cuda" else "int8",
+                       "beam_size": 5, "vad_filter": True,
+                       "batch_size": 32 if device == "cuda" else 1})
+    doc["run"].update(machine={"label": label, "gpu": gpu, "cpu": "cpu"},
+                      audio_fingerprint=fingerprint, skipped=skipped or [])
+    return doc
+
+
+def _labels(docs):
+    return [r["label"] for r in _ac.compare_runs(docs, mode="matrix")["runs"]]
+
+
+def test_column_is_named_for_the_machine():
+    assert _labels([_machine_doc("a", "desktop"), _machine_doc("b", gpu="RTX 2070")]) == [
+        "desktop", "RTX 2070"]
+    assert _labels([_machine_doc("a", gpu=None), _machine_doc("b", "x")]) == ["cpu", "x"]
+    assert _labels([_machine_doc("a"), _machine_doc("b")]) == ["RTX 5090 (a)", "RTX 5090 (b)"]
+
+
+def test_two_machines_default_to_matrix(tmp_path, capsys):
+    def write(name, doc):
+        doc.pop("_source_label")
+        p = tmp_path / f"{name}.json"
+        p.write_text(json.dumps(doc), encoding="utf-8")
+        return str(p)
+
+    assert _ac.compare_main([write("a", _machine_doc("a", "desktop")),
+                             write("b", _machine_doc("b", "mac"))]) == 0
+    assert "| Model | Metric |" in capsys.readouterr().out
+    assert _ac.compare_main([write("c", _machine_doc("c", "desktop")),
+                             write("d", _machine_doc("d", "desktop"))]) == 0
+    assert "| Model | Status |" in capsys.readouterr().out
+
+
+def test_expected_config_differences_between_machines_are_not_warnings():
+    a = _machine_doc("a", "desktop", corpus="C:/x")
+    b = _machine_doc("b", "mac", device="cpu", corpus="/Users/y")
+    assert _ac.compare_runs([a, b], mode="matrix")["warnings"] == []
+
+
+def test_different_audio_warns():
+    a = _machine_doc("a", "desktop")
+    b = _machine_doc("b", "mac", fingerprint="0" * 64)
+    warnings = _ac.compare_runs([a, b], mode="matrix")["warnings"]
+    assert any("test audio differs" in w for w in warnings)
+
+
+def test_skipped_models_say_why_and_keep_their_row():
+    skip = lambda mid, verdict: {"model_id": mid, "display": mid.upper(),
+                                 "verdict": verdict, "reason": "r"}
+    a = _machine_doc("a", "desktop", skipped=[skip("gone", "not_set_up")])
+    b = _machine_doc("b", "laptop", models=[], skipped=[
+        skip("m", "wont_fit"), skip("gone", "might_fit")])
+    md = _ac.render_comparison_markdown(_ac.compare_runs([a, b], mode="matrix"))
+    assert "| m | WER% | 10.0 | won't fit |" in md
+    assert "| GONE | WER% | not set up | might fit, not run |" in md
+    delta = _ac.render_comparison_markdown(_ac.compare_runs([a, b], mode="delta"))
+    assert "10.0 → won't fit" in delta
+
+
+def test_header_without_corpus_shows_the_audio_id():
+    a = _machine_doc("a", "desktop", fingerprint="abcdef0123456789")
+    del a["run"]["corpus"]
+    md = _ac.render_comparison_markdown(
+        _ac.compare_runs([a, _machine_doc("b", "mac")], mode="matrix"))
+    assert "- `desktop` — audio `abcdef01`" in md
+
+
+def test_old_and_new_results_compare():
+    old = _doc("old", corpus="one", models=[_model("m")])
+    new = _machine_doc("new", "desktop", corpus="two")
+    report = _ac.compare_runs([old, new], mode="delta")
+    assert [r["label"] for r in report["runs"]] == ["old", "desktop"]
+    assert any("corpus differs" in w for w in report["warnings"])
+    assert "m" in _ac.render_comparison_markdown(report)
