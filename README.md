@@ -150,7 +150,29 @@ With explicit model selection:
 python asr_bench.py --corpus ./test-corpus --models small,medium,large-v3
 ```
 
-Output goes to stdout (markdown) and `./report/<timestamp>.md`.
+Output goes to stdout (markdown) and `./report/<timestamp>.md`. By default the same
+run also writes a companion **`./report/<timestamp>.html`**: a self-contained,
+offline page (no CDN — opens cleanly from `file://`) with:
+
+- A **My Local Stack / Hardware Winner** card (best WER on your corpus, plus RTFx, wall clock, VRAM).
+- An interactive **Monthly Local vs Cloud Cost Calculator** that uses each model's
+  measured RTFx from the run. Edit audio minutes/month, a reference cloud $/minute,
+  system/GPU wattage, and $/kWh — all labeled as editable assumptions, not live quotes.
+
+Use `--no-html` to skip the HTML file. Use `--output path/to/report.md` to set the
+markdown path; the HTML is always `report.html` beside it (same stem, `.html` suffix).
+
+### Quick smoke test (first-time hardware check)
+
+Before benchmarking a multi-hour lecture corpus, verify GPU drivers and model downloads
+in a couple of minutes:
+
+```bash
+python asr_bench.py --corpus ./test-corpus --smoke
+```
+
+`--smoke` processes **only the first clip** with **`small`** and **`large-v3-turbo`**
+(the usual accuracy/speed bookends). Combine with `--device cpu` on a machine without CUDA.
 
 ### CPU-only run
 
