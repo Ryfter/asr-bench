@@ -90,6 +90,10 @@ class SubprocessHF(HFAdapter):
 
 
 def _default_hf_python() -> Optional[str]:
+    """Look for ./.venv-hf. ASR_BENCH_IGNORE_LOCAL_VENV hides a checkout-local venv
+    from unit tests (same reason as WhisperX; see 2199593)."""
+    if os.environ.get("ASR_BENCH_IGNORE_LOCAL_VENV"):
+        return None
     root = Path(__file__).resolve().parent.parent
     for rel in (".venv-hf/Scripts/python.exe", ".venv-hf/bin/python"):
         cand = root / rel
@@ -110,8 +114,17 @@ def make_hf_adapter(cfg: RunConfig) -> HFAdapter:
 class HFTransformersEngine(Engine):
     name = "hf"
 
+    def __init__(self, adapter_factory=None, duration_fn=None):
+        # duration_fn is read here, not via engines.base._audio_duration_sec.
+        # `from engines.base import _audio_duration_sec` binds the name in this
+        # module, so patching engines.base does not affect run() (213e86e).
+        self._adapter_factory = adapter_factory
+        self._duration_fn = duration_fn
+
     def run(self, entry: Dict, pairs: List[Pair], cfg: RunConfig) -> ModelResult:
-        adapter = make_hf_adapter(cfg)
+        make_adapter = self._adapter_factory or make_hf_adapter
+        duration_of = self._duration_fn or _audio_duration_sec
+        adapter = make_adapter(cfg)
         print(f"\n[{entry['display']}] using HF adapter: {adapter.name}", flush=True)
         result_model = ModelResult(
             model_id=entry["id"], display=entry["display"], fw_name=entry.get("fw_name", ""),
@@ -141,7 +154,7 @@ class HFTransformersEngine(Engine):
                 vtt_path = str(write_whisperx_vtt(pair.audio, label, hr))
                 write_words_sidecar(pair.audio, label, hr)
                 cue_count = len(hr.segments)
-            audio_sec = _audio_duration_sec(str(pair.audio)) or (
+            audio_sec = duration_of(str(pair.audio)) or (
                 hr.segments[-1]["end"] if hr.segments else 0.0)
             rtfx = audio_sec / transcribe_sec if transcribe_sec > 0 else 0.0
             print(f"    {audio_sec:.1f}s in {transcribe_sec:.1f}s (RTFx {rtfx:.2f}, "
