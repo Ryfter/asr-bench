@@ -1,5 +1,4 @@
 # tests/test_nemo_adapter.py
-import json
 import pytest
 import asr_bench
 import engines.nemo

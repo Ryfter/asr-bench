@@ -1,5 +1,4 @@
 import asr_bench
-from pathlib import Path
 
 
 def _payload():

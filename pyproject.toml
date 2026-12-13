@@ -61,3 +61,9 @@ packages = ["engines"]
 
 [tool.setuptools.dynamic]
 version = { attr = "asr_bench.__version__" }
+
+[tool.ruff.lint]
+# F: pyflakes, including F821 undefined names. E9: syntax errors.
+# E402 stays off (DLL path setup and the engines registry import on purpose).
+# E501 / UP stay off (style churn, not a repeated bug).
+select = ["F", "E9"]
