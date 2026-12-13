@@ -1,7 +1,6 @@
 import getpass
 import json
 import socket
-import subprocess
 from types import SimpleNamespace
 
 import pytest

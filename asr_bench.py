@@ -153,6 +153,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "99 (multilingual)",
         "fw_name": "small",
         "notes": "Real-time on CPU. Decent for clear single speaker.",
+        "needs": {"gpu_gib": 1.0, "ram_gib": 2, "download_gib": 0.5,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["Systran/faster-whisper-small"]},
     },
     "medium": {
         "engine": "faster-whisper",
@@ -162,6 +165,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "99 (multilingual)",
         "fw_name": "medium",
         "notes": "Production sweet spot. ~2-3x realtime on CPU.",
+        "needs": {"gpu_gib": 2.3, "ram_gib": 5, "download_gib": 1.5,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["Systran/faster-whisper-medium"]},
     },
     "large-v3": {
         "engine": "faster-whisper",
@@ -171,6 +177,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "99 (multilingual)",
         "fw_name": "large-v3",
         "notes": "State-of-art OpenAI accuracy. CPU is slow; GPU recommended.",
+        "needs": {"gpu_gib": 4.9, "ram_gib": 10, "download_gib": 3.1,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["Systran/faster-whisper-large-v3"]},
     },
     "large-v3-turbo": {
         "engine": "faster-whisper",
@@ -180,6 +189,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "99 (multilingual)",
         "fw_name": "large-v3-turbo",
         "notes": "Distilled large-v3. Accuracy close to large at medium-class speed.",
+        "needs": {"gpu_gib": 2.5, "ram_gib": 6, "download_gib": 1.6,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["mobiuslabsgmbh/faster-whisper-large-v3-turbo"]},
     },
     "distil-large-v3.5": {
         "engine": "faster-whisper",
@@ -189,6 +201,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "en",
         "fw_name": "distil-large-v3.5",   # CT2 id resolves to distil-whisper/distil-large-v3.5-ct2
         "notes": "Community distil fine-tune of large-v3 (English). faster-whisper/CT2.",
+        "needs": {"gpu_gib": 2.5, "ram_gib": 6, "download_gib": 1.5,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["distil-whisper/distil-large-v3.5-ct2"]},
     },
     "wav2vec2-large-960h": {
         "engine": "hf",
@@ -196,6 +211,9 @@ MODELS: Dict[str, Dict] = {
         "params": "315M", "developer": "Meta / facebook", "languages": "en",
         "hf_model": "facebook/wav2vec2-large-960h",
         "notes": "HF transformers CTC. Word timestamps via pipeline -> VTT.",
+        "needs": {"gpu_gib": 1.6, "ram_gib": 4, "download_gib": 1.3,
+                  "cpu_ok": True, "measured": "RTX 5090",
+                  "repos": ["facebook/wav2vec2-large-960h"]},
     },
     "wav2vec2-conformer-large": {
         "engine": "hf",
@@ -203,6 +221,9 @@ MODELS: Dict[str, Dict] = {
         "params": "600M", "developer": "Meta / facebook", "languages": "en",
         "hf_model": "facebook/wav2vec2-conformer-rope-large-960h-ft",
         "notes": "HF transformers Conformer-CTC. Word timestamps via pipeline -> VTT.",
+        "needs": {"gpu_gib": 2.9, "ram_gib": 6, "download_gib": 2.4,
+                  "cpu_ok": True, "measured": "RTX 5090",
+                  "repos": ["facebook/wav2vec2-conformer-rope-large-960h-ft"]},
     },
     "canary-nim": {
         "engine": "nim",
@@ -221,6 +242,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "en",
         "nemo_model": "nvidia/parakeet-tdt-0.6b-v2",
         "notes": "NeMo FastConformer-TDT. Native word/segment timestamps -> VTT.",
+        "needs": {"gpu_gib": 8.3, "ram_gib": 8, "download_gib": 2.5,
+                  "cpu_ok": True, "measured": "RTX 5090",
+                  "repos": ["nvidia/parakeet-tdt-0.6b-v2"]},
     },
     "canary-qwen-2.5b": {
         "engine": "nemo",
@@ -230,6 +254,9 @@ MODELS: Dict[str, Dict] = {
         "languages": "en",
         "nemo_model": "nvidia/canary-qwen-2.5b",
         "notes": "NeMo SALM (FastConformer enc + Qwen3 dec). WER-only - no native timestamps.",
+        "needs": {"gpu_gib": 9.8, "ram_gib": 16, "download_gib": 5.0,
+                  "cpu_ok": False, "measured": "RTX 5090",
+                  "repos": ["nvidia/canary-qwen-2.5b"]},
     },
 }
 
@@ -270,6 +297,10 @@ def resolve_model_entry(model_id: str) -> Dict:
             "languages": base["languages"],
             "fw_name": size,
             "notes": "WhisperX: wav2vec2 word alignment + pyannote diarization.",
+            # Alignment and diarization models on top of the Whisper weights (estimate).
+            "needs": dict(base["needs"], gpu_gib=base["needs"]["gpu_gib"] + 3.0,
+                          ram_gib=base["needs"]["ram_gib"] + 4,
+                          download_gib=base["needs"]["download_gib"] + 0.4, measured=None),
         }
     m = _NIM_ADHOC_RE.match(model_id)
     if m:
