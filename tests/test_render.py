@@ -1,3 +1,4 @@
+import copy
 import types
 from pathlib import Path
 import asr_bench
@@ -295,3 +296,36 @@ def test_hallucination_insertion_burst_note():
     md = asr_bench.render_markdown([r], Path("."), _args(), "proxy")
     assert "Hallucination signals" in md
     assert "insertion burst" in md.lower()
+
+
+def _two_clip_and_partial_models():
+    """full ran a.mp4 and b.mp4; partial failed a.mp4, so its only clip is b.mp4."""
+    full, partial = _whisper_result(), _whisper_result()
+    a, b = copy.deepcopy(full.clips[0]), copy.deepcopy(full.clips[0])
+    a.audio, b.audio = "a.mp4", "b.mp4"
+    full.display, full.clips = "Full", [a, b]
+    only_b = copy.deepcopy(b)
+    only_b.wer = 0.5
+    partial.display, partial.clips = "Partial", [only_b]
+    return full, partial
+
+
+def _clip_section(md, name):
+    return md.split(f"### {name} —")[1].split("\n###")[0].split("\n## ")[0]
+
+
+def test_failed_clip_does_not_shift_later_results_onto_it():
+    full, partial = _two_clip_and_partial_models()
+    for order in ([full, partial], [partial, full]):
+        md = asr_bench.render_markdown(order, Path("."), _args(), "proxy")
+        assert "- **Clips:** 2" in md
+        assert "| Partial |" not in _clip_section(md, "a.mp4")
+        assert "| Partial | 50.0 |" in _clip_section(md, "b.mp4")
+
+
+def test_cue_density_compares_the_same_clip_across_models():
+    full, partial = _two_clip_and_partial_models()
+    full.clips[0].cue_count, full.clips[1].cue_count = 10, 100
+    partial.clips[0].cue_count = 100  # normal for b.mp4, 10x if compared with a.mp4
+    md = asr_bench.render_markdown([partial, full], Path("."), _args(), "proxy")
+    assert "Cue-density anomalies" not in md
