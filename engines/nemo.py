@@ -7,12 +7,12 @@ Canary-Qwen is WER-only (no timestamps)."""
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
-import subprocess
 import sys
 import time
+
+from runner_json import run_json_subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -106,16 +106,9 @@ class SubprocessNeMo(NeMoAdapter):
         env = dict(os.environ)
         # torch 2.6+ defaults weights_only=True; some NeMo checkpoints need this off.
         env["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True,
-                                  timeout=self.timeout, check=False, env=env)
-        except subprocess.TimeoutExpired:
-            raise RuntimeError(
-                f"nemo_runner timed out after {self.timeout}s — increase "
-                "SubprocessNeMo(timeout=...) or use faster storage for the model cache")
-        if proc.returncode != 0:
-            raise RuntimeError(f"nemo_runner failed ({proc.returncode}): {proc.stderr[:500]}")
-        return NeMoResult.from_dict(json.loads(proc.stdout))
+        payload = run_json_subprocess(
+            cmd, timeout=self.timeout, env=env, runner_name="nemo_runner")
+        return NeMoResult.from_dict(payload)
 
 
 def _default_nemo_python() -> Optional[str]:

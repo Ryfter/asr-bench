@@ -8,12 +8,12 @@ so importing this module is torch-free."""
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import shutil
-import subprocess
 import sys
 import time
+
+from runner_json import run_json_subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -127,11 +127,9 @@ class SubprocessWhisperX(WhisperXAdapter):
         env = dict(os.environ)
         if cfg.hf_token:
             env["HF_TOKEN"] = cfg.hf_token
-        proc = subprocess.run(cmd, capture_output=True, text=True,
-                              timeout=self.timeout, check=False, env=env)
-        if proc.returncode != 0:
-            raise RuntimeError(f"whisperx_runner failed ({proc.returncode}): {proc.stderr[:500]}")
-        return WhisperXResult.from_dict(json.loads(proc.stdout))
+        payload = run_json_subprocess(
+            cmd, timeout=self.timeout, env=env, runner_name="whisperx_runner")
+        return WhisperXResult.from_dict(payload)
 
 
 def _default_whisperx_python() -> Optional[str]:

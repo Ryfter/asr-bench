@@ -1,12 +1,12 @@
 """HuggingFace-transformers engine (wav2vec2 / Conformer CTC). Subprocess into a
 3.12 .venv-hf (torch has no 3.14 wheels) via hf_runner.py — pure-JSON stdout.
 Mirrors engines/nemo.py. CTC word timestamps -> full VTT + _Words_*.json."""
-import json
 import os
 import shutil
-import subprocess
 import sys
 import time
+
+from runner_json import run_json_subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -79,14 +79,9 @@ class SubprocessHF(HFAdapter):
     def transcribe(self, audio_path, model, cfg):
         exe = shutil.which(self.python) or self.python
         cmd = [exe, *_hf_runner_args(audio_path, model, cfg)]
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True,
-                                  timeout=self.timeout, check=False, env=dict(os.environ))
-        except subprocess.TimeoutExpired:
-            raise RuntimeError(f"hf_runner timed out after {self.timeout}s")
-        if proc.returncode != 0:
-            raise RuntimeError(f"hf_runner failed ({proc.returncode}): {proc.stderr[:500]}")
-        return HFResult.from_dict(json.loads(proc.stdout))
+        payload = run_json_subprocess(
+            cmd, timeout=self.timeout, env=dict(os.environ), runner_name="hf_runner")
+        return HFResult.from_dict(payload)
 
 
 def _default_hf_python() -> Optional[str]:
