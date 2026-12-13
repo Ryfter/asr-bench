@@ -137,6 +137,7 @@ from engines.nemo import (  # noqa: E402,F401
 )
 import fit  # noqa: E402
 import machine_info  # noqa: E402
+import run_record  # noqa: E402
 from markdown_table import md_escape as _md_escape, md_row as _md_row  # noqa: E402
 from whisperx_runner import DEFAULT_DIARIZE_MODEL  # noqa: E402
 from engines.hf import (  # noqa: E402,F401
@@ -1102,7 +1103,10 @@ def _config_to_dict(cfg: "RunConfig") -> Dict:
 def build_results_document(results: List["ModelResult"], *, corpus: Path,
                            cfg: "RunConfig", args: argparse.Namespace, gold_label: str,
                            pairs: List["Pair"], report_path: Path,
-                           generated_at: str) -> Dict:
+                           generated_at: str, machine: Optional[Dict] = None,
+                           skipped: Optional[List[Dict]] = None,
+                           fingerprint: Optional[str] = None,
+                           runtimes: Optional[Dict[str, Dict]] = None) -> Dict:
     """Build the JSON sidecar document (a plain, strictly-JSON-safe dict) from a
     completed run. Secrets are omitted; NaN/Inf become null."""
     ref_quality = ("gold" if gold_label.replace("*", "").strip().lower().startswith("gold")
@@ -1129,8 +1133,12 @@ def build_results_document(results: List["ModelResult"], *, corpus: Path,
             "vram_tracking": any(c.vram_peak_bytes is not None
                                  for r in results for c in r.clips),
             "config": _config_to_dict(cfg),
+            "machine": machine,
+            "skipped": skipped or [],
+            "audio_fingerprint": fingerprint,
         },
-        "models": [_model_to_dict(m) for m in results],
+        "models": [dict(_model_to_dict(m), runtime=(runtimes or {}).get(m.model_id))
+                   for m in results],
         "fusion": fusion,
     }
     return _json_sanitize(doc)
@@ -1945,9 +1953,17 @@ def main() -> int:
             results_dir = Path(__file__).resolve().parent / "results"
             results_dir.mkdir(exist_ok=True)
             json_path = results_dir / f"{output_path.stem}.json"
+        digests = run_record.audio_digests(pairs)
+        runtimes = {}
+        for model_id in requested:
+            engine = resolve_model_entry(model_id)["engine"]
+            runtimes[model_id] = run_record.runtime_info(
+                engine, args.compute_type, fit.engine_python(engine, pythons))
         document = build_results_document(
             results, corpus=corpus, cfg=cfg, args=args, gold_label=gold_label,
-            pairs=pairs, report_path=output_path, generated_at=generated_at)
+            pairs=pairs, report_path=output_path, generated_at=generated_at,
+            machine=machine_info.machine_record(machine), skipped=skipped,
+            fingerprint=run_record.audio_fingerprint(digests), runtimes=runtimes)
         write_results_json(document, json_path)
         print(f"Saved results JSON to {json_path}")
 

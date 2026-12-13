@@ -92,20 +92,25 @@ def weights_cached(entry: dict, cache_dir: Optional[Path] = None) -> bool:
     return all(present(r) for r in repos)
 
 
-def is_set_up(engine: str, pythons: Dict[str, Optional[str]]) -> bool:
-    """Is this engine's environment there? Nothing is installed by asking."""
-    if engine not in ("nemo", "hf", "whisperx"):
-        return True
+def engine_python(engine: str, pythons: Dict[str, Optional[str]]) -> Optional[str]:
+    """The venv python an engine would use, or None."""
     if pythons.get(engine):
-        return True
+        return pythons[engine]
     from engines.hf import _default_hf_python
     from engines.nemo import _default_nemo_python
     from engines.whisperx import _default_whisperx_python
     default = {"nemo": _default_nemo_python, "hf": _default_hf_python,
-               "whisperx": _default_whisperx_python}[engine]
-    if engine == "whisperx" and importlib.util.find_spec("torch") is not None:
+               "whisperx": _default_whisperx_python}.get(engine)
+    return default() if default else None
+
+
+def is_set_up(engine: str, pythons: Dict[str, Optional[str]]) -> bool:
+    """Is this engine's environment there? Nothing is installed by asking."""
+    if engine not in ("nemo", "hf", "whisperx"):
         return True
-    return default() is not None
+    if engine_python(engine, pythons):
+        return True
+    return engine == "whisperx" and importlib.util.find_spec("torch") is not None
 
 
 def select_models(requested: Optional[List[str]], models: dict, m: MachineInfo,
