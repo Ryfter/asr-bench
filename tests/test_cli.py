@@ -49,6 +49,33 @@ def test_init_context_writes_and_exits(tmp_path, monkeypatch):
     assert "Glossary" in dest.read_text(encoding="utf-8")
 
 
+def test_unknown_model_message(tmp_path, monkeypatch, capsys):
+    import asr_bench
+    monkeypatch.setattr("sys.argv", ["asr_bench.py", "--models", "not-a-model", "--corpus", str(tmp_path)])
+    rc = asr_bench.main()
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert "nemo:<model>" in err
+    assert "hf:<model>" in err
+    assert "+whisperx" in err
+    assert "nim:<riva-model-name>" in err
+
+
+def test_diarize_warning_names_the_community_model(tmp_path, monkeypatch, capsys):
+    import asr_bench
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.delenv("HUGGINGFACE_TOKEN", raising=False)
+    monkeypatch.setattr(
+        "sys.argv",
+        ["asr_bench.py", "--models", "small+whisperx", "--corpus", str(tmp_path), "--no-json"],
+    )
+    rc = asr_bench.main()
+    assert rc == 2  # empty corpus, after the warning
+    err = capsys.readouterr().err
+    assert "pyannote/speaker-diarization-community-1" in err
+    assert "speaker-diarization-3.1" not in err
+
+
 def test_help_lists_json_flag():
     out = subprocess.run([sys.executable, "asr_bench.py", "--help"],
                          capture_output=True, text=True, cwd=str(ROOT))

@@ -33,6 +33,11 @@ def test_hf_runner_in_py_modules():
     assert "hf_runner" in mods
 
 
+def test_markdown_table_in_py_modules():
+    mods = set(_pyproject()["tool"]["setuptools"]["py-modules"])
+    assert "markdown_table" in mods
+
+
 def test_runner_json_in_py_modules():
     mods = set(_pyproject()["tool"]["setuptools"]["py-modules"])
     assert "runner_json" in mods
