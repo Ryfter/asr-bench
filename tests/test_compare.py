@@ -454,8 +454,6 @@ def test_compare_escapes_pipes_in_model_and_clip_names():
     assert data_rows
     for line in data_rows:
         assert "\\|" in line
-        header = next(h for h in md.splitlines() if h.startswith("| Model") or h.startswith("| Clip"))
-        # each data row matches the header that shares its first column label's table
         assert _unescaped_columns(line) == _unescaped_columns(
             "| Model | Status | WER% |" if line.startswith("| Mod") else "| Clip | WER% | DER% |"
         )
