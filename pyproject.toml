@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "asr-bench"
-description = "Independent benchmarking tool for local speech-recognition models (Whisper, WhisperX, NIM)."
+description = "Independent benchmarking tool for local speech-recognition models (Whisper, WhisperX, NeMo, Hugging Face transformers, NIM)."
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
