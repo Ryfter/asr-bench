@@ -254,8 +254,16 @@ What it adds compared to plain Whisper:
 
 ### Setup
 
-WhisperX requires a Python ≤ 3.13 environment (PyTorch has no 3.14 wheels). The
-convenience script sets up the venv asr-bench auto-detects:
+WhisperX requires a Python 3.12 environment (PyTorch has no 3.14 wheels).
+Each optional engine has its own Python 3.12 environment. One command builds it on
+Windows, macOS or Linux:
+
+```bash
+asr-bench setup whisperx   # or: nemo, hf
+asr-bench setup nemo --cuda-index cu124   # older CUDA toolkit (or: cpu)
+```
+
+The PowerShell scripts below do the same thing:
 
 ```powershell
 ./setup_whisperx_venv.ps1            # default CUDA build (cu128, RTX 50xx/Blackwell)

@@ -53,21 +53,21 @@ def test_whisperx_subprocess_timeout_is_runtime_error(monkeypatch):
             "a.wav", "small", RunConfig(device="cpu", compute_type="int8"), None)
 
 
-def test_setup_scripts_fail_when_cuda_wheel_is_cpu_only():
-    """setup_nemo_venv.ps1 and setup_hf_venv.ps1 exit 1 when cuda is false.
-    setup_whisperx_venv.ps1 used to only print the flag (e9013d3 fixed its
-    encoding and left the missing exit)."""
+def test_setup_scripts_delegate_to_asr_setup():
+    """The install steps live once, in asr_setup.py (the cuda check used to be
+    copied into three scripts, and one copy lost its exit 1)."""
+    import re
     from pathlib import Path
+
+    import asr_setup
+
     root = Path(__file__).resolve().parent.parent
-    missing = []
-    for name in ("setup_whisperx_venv.ps1", "setup_nemo_venv.ps1", "setup_hf_venv.ps1"):
-        text = (root / name).read_text(encoding="utf-8")
-        if "torch.cuda.is_available()" not in text or "exit 1" not in text:
-            missing.append(name)
-    assert not missing, (
-        "each setup_*.ps1 must exit 1 when torch.cuda.is_available() is false "
-        f"(CPU wheel). Missing that guard: {missing}. See setup_nemo_venv.ps1."
-    )
+    for family in asr_setup.FAMILIES:
+        text = (root / f"setup_{family}_venv.ps1").read_text(encoding="utf-8")
+        assert re.search(rf'asr_setup\.py"?\s+{family}\b', text), family
+        assert "exit $LASTEXITCODE" in text, family
+        steps = asr_setup.setup_steps(family, "Windows", "cu128", root, ["py", "-3.12"])
+        assert any("torch.cuda.is_available()" in " ".join(s) for s in steps), family
 
 
 def test_emit_json_document_restores_stdout_when_produce_raises(monkeypatch):

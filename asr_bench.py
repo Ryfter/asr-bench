@@ -1570,6 +1570,9 @@ def main() -> int:
         return compare_main(argv[1:])
     if argv and argv[0] == "prepare-gold":
         return prepare_gold_main(argv[1:])
+    if argv and argv[0] == "setup":
+        from asr_setup import setup_main
+        return setup_main(argv[1:])
     ap = argparse.ArgumentParser(
         description="Benchmark local Whisper variants on your own audio.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
