@@ -66,21 +66,54 @@ def _has_any_hall(docs: List[dict]) -> bool:
                for d in docs for m in d.get("models", []))
 
 
+# what a model a run did not produce numbers for shows instead of a dash
+_SKIP_TEXT = {"wont_fit": "won't fit", "might_fit": "might fit, not run",
+              "untested": "untested", "not_set_up": "not set up"}
+
+
+def _machine(doc: dict) -> Optional[dict]:
+    return doc.get("run", {}).get("machine") or None
+
+
+def _machines_differ(docs: List[dict]) -> bool:
+    seen = [m for m in (_machine(d) for d in docs) if m]
+    return any(m != seen[0] for m in seen[1:])
+
+
+def _run_labels(docs: List[dict]) -> List[str]:
+    """One column name per run: the machine when recorded, else the file stem."""
+    stems = [d.get("_source_label", "?") for d in docs]
+    names = []
+    for doc, stem in zip(docs, stems):
+        m = _machine(doc) or {}
+        names.append(m.get("label") or m.get("gpu") or m.get("cpu") or stem)
+    return [f"{name} ({stem})" if names.count(name) > 1 else name
+            for name, stem in zip(names, stems)]
+
+
 def _mismatch_warnings(docs: List[dict]) -> List[str]:
-    """Warn when later runs differ from docs[0] in corpus or key config."""
+    """Warn when later runs differ from docs[0] in test audio or key config."""
     out: List[str] = []
     base = docs[0].get("run", {})
-    base_corpus = base.get("corpus")
     base_cfg = base.get("config", {})
     base_label = docs[0].get("_source_label", "run[0]")
+    keys = _CONFIG_KEYS
+    if _machines_differ(docs):
+        # A different computer is expected to use a different device and batch.
+        keys = [k for k in keys if k not in ("device", "compute_type", "batch_size")]
     for i in range(1, len(docs)):
         run = docs[i].get("run", {})
         label = docs[i].get("_source_label", f"run[{i}]")
-        if run.get("corpus") != base_corpus:
+        base_audio, audio = base.get("audio_fingerprint"), run.get("audio_fingerprint")
+        if base_audio and audio:
+            if audio != base_audio:
+                out.append(f"test audio differs: {label} and {base_label} did not "
+                           "use the same recordings")
+        elif run.get("corpus") != base.get("corpus"):
             out.append(f"corpus differs: {label} used {run.get('corpus')!r} "
-                       f"(baseline {base_label} used {base_corpus!r})")
+                       f"(baseline {base_label} used {base.get('corpus')!r})")
         cfg = run.get("config", {})
-        for key in _CONFIG_KEYS:
+        for key in keys:
             if cfg.get(key) != base_cfg.get(key):
                 out.append(f"{key} differs: {label}={cfg.get(key)!r} "
                            f"vs baseline {base_label}={base_cfg.get(key)!r}")
@@ -130,9 +163,11 @@ def compare_runs(docs: List[dict], *, mode: str, per_clip: bool = False) -> dict
     (input order; docs[0] is the baseline in delta mode). Returns a report dict."""
     if mode == "delta" and len(docs) != 2:
         raise ValueError(f"delta mode requires exactly 2 docs, got {len(docs)}")
-    runs = [{"label": d.get("_source_label", "?"),
+    runs = [{"label": label,
              "corpus": d.get("run", {}).get("corpus"),
-             "config": d.get("run", {}).get("config", {})} for d in docs]
+             "audio": d.get("run", {}).get("audio_fingerprint"),
+             "config": d.get("run", {}).get("config", {})}
+            for d, label in zip(docs, _run_labels(docs))]
     metrics = (["wer", "mer", "wil", "cer", "rtfx"]
                + (["hall"] if _has_any_hall(docs) else [])
                + (["der"] if _has_any_der(docs) else []))
@@ -151,6 +186,17 @@ def compare_runs(docs: List[dict], *, mode: str, per_clip: bool = False) -> dict
                 display[mid] = m.get("display", mid)
         per_run.append(idx)
 
+    skips: List[Dict[str, str]] = []
+    for d in docs:
+        why: Dict[str, str] = {}
+        for item in d.get("run", {}).get("skipped") or []:
+            mid = item.get("model_id")
+            why[mid] = _SKIP_TEXT.get(item.get("verdict"), "skipped")
+            if mid not in display:
+                order.append(mid)
+                display[mid] = item.get("display", mid)
+        skips.append(why)
+
     models: List[dict] = []
     for mid in order:
         present_in = [i for i, idx in enumerate(per_run) if mid in idx]
@@ -160,10 +206,12 @@ def compare_runs(docs: List[dict], *, mode: str, per_clip: bool = False) -> dict
             for k in metrics:
                 values[k].append(_model_value(m, k) if m is not None else None)
         entry: dict = {"model_id": mid, "display": display[mid],
-                       "present_in": present_in, "values": values}
+                       "present_in": present_in, "values": values,
+                       "skipped": [why.get(mid) for why in skips]}
         if mode == "delta":
             entry["status"] = ("both" if set(present_in) >= {0, 1}
-                               else "removed" if 0 in present_in else "added")
+                               else "removed" if 0 in present_in
+                               else "added" if present_in else "skipped")
             deltas: Dict[str, Optional[float]] = {}
             for k in metrics:
                 base_v, cand_v = values[k][0], values[k][1]
@@ -201,6 +249,14 @@ def _fmt(metric: str, value: Optional[float]) -> str:
     return f"{value:.1f}"
 
 
+def _cell(model: dict, metric: str, run: int) -> str:
+    value = model["values"][metric][run]
+    skipped = model.get("skipped")
+    if value is None and skipped and skipped[run]:
+        return skipped[run]
+    return _fmt(metric, value)
+
+
 def _delta_mark(metric: str, delta: Optional[float]) -> str:
     if delta is None or delta == 0:
         return ""
@@ -225,10 +281,10 @@ def _render_delta(report: dict) -> List[str]:
         cells = [m["display"], m.get("status", "")]
         for k in metrics:
             base_v, cand_v = m["values"][k][0], m["values"][k][1]
-            if base_v is None and cand_v is None:
+            if base_v is None and cand_v is None and not any(m.get("skipped") or []):
                 cells.append("—")
                 continue
-            txt = f"{_fmt(k, base_v)} → {_fmt(k, cand_v)}"
+            txt = f"{_cell(m, k, 0)} → {_cell(m, k, 1)}"
             d = m.get("deltas", {}).get(k)
             if d is not None:
                 mark = _delta_mark(k, d)
@@ -247,7 +303,7 @@ def _render_matrix(report: dict) -> List[str]:
     for m in report["models"]:
         for k in metrics:
             cells = [m["display"], METRIC_META[k]["label"]]
-            cells += [_fmt(k, m["values"][k][i]) for i in range(len(runs))]
+            cells += [_cell(m, k, i) for i in range(len(runs))]
             rows.append(md_row(cells))
     return rows
 
@@ -299,7 +355,9 @@ def render_comparison_markdown(report: dict) -> str:
                         "Runs compared:"]
     for i, r in enumerate(report["runs"]):
         tag = " (baseline)" if report["mode"] == "delta" and i == 0 else ""
-        lines.append(f"- `{r['label']}`{tag} — corpus `{r['corpus']}`")
+        where = (f"corpus `{r['corpus']}`" if r["corpus"]
+                 else f"audio `{(r['audio'] or 'unknown')[:8]}`")
+        lines.append(f"- `{r['label']}`{tag} — {where}")
     lines.append("")
     for w in report.get("warnings", []):
         lines.append(f"> ⚠️ {w}")
@@ -377,7 +435,7 @@ def compare_main(argv: List[str]) -> int:
     elif ns.delta:
         mode = "delta"
     else:
-        mode = "delta" if len(docs) == 2 else "matrix"
+        mode = "delta" if len(docs) == 2 and not _machines_differ(docs) else "matrix"
 
     report = compare_runs(docs, mode=mode, per_clip=ns.per_clip)
     md = render_comparison_markdown(report)

@@ -413,6 +413,18 @@ compared run has hallucination data, a `Halluc%` column appears (lower is better
 Differing corpus or key config between runs is flagged as a ⚠️ warning (comparing
 WER across different corpora is not meaningful).
 
+#### Comparing computers
+
+Run the same recordings on each computer with `--machine-label`, then compare the results
+files (or their `--shareable` copies):
+
+```bash
+asr-bench compare desktop.json laptop.json mac.json
+```
+
+Each computer gets a column. A model a computer skipped says why, and you are warned if the
+recordings were not the same.
+
 ## What's in the box
 
 ```
