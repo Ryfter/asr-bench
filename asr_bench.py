@@ -1810,12 +1810,14 @@ def main() -> int:
 
     machine = machine_info.detect_machine(fit.download_disk(), label=args.machine_label)
     pythons = {"whisperx": args.whisperx_python, "nemo": args.nemo_python, "hf": args.hf_python}
+    if device == "cpu" and machine.vram_bytes and not machine.nvml:
+        print(f"WARNING: running on the processor. {fit.GPU_HINT}", file=sys.stderr)
     requested, skipped = fit.select_models(
         requested if explicit else None, MODELS, machine, device, pythons,
         args.force, resolve_model_entry)
     for item in skipped:
-        hint = " (--force runs it anyway)" if item["verdict"] == "wont_fit" else ""
-        print(f"WARNING: skipping {item['model_id']}: {item['reason']}{hint}", file=sys.stderr)
+        print(f"WARNING: skipping {item['model_id']}: {item['reason']}"
+              f"{fit.skip_hint(item, explicit)}", file=sys.stderr)
     for model_id in requested:
         entry = resolve_model_entry(model_id)
         v = fit.evaluate(entry, machine, device, cached=fit.weights_cached(entry))

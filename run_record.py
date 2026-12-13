@@ -73,7 +73,9 @@ def _pick(source: dict, keys) -> dict:
 def _hide_local_model(item: dict) -> dict:
     """'hf:/home/me/model' -> 'hf:local-model'. Hub ids like hf:org/name stay."""
     prefix, sep, name = str(item.get("model_id", "")).partition(":")
-    if sep and _LOCAL_NAME.search(name):
+    # A hub id is "name" or "org/name"; anything deeper, or on this disk, is local.
+    if sep and (_LOCAL_NAME.search(name) or name.count("/") > 1
+                or ("/" in name and Path(name).exists())):
         item["model_id"] = f"{prefix}:local-model"
         item["display"] = f"{prefix}:local-model"
     return item

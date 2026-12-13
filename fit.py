@@ -15,6 +15,8 @@ from machine_info import MachineInfo, describe, gpu_budget_bytes
 
 _GIB = 2**30
 MARGIN = 0.2  # within this share of what the computer has, a model "might fit"
+GPU_HINT = ('NVIDIA GPU found but not enabled: pip install "asr-bench[gpu]" '
+            '(in a source checkout: pip install -e ".[gpu]")')
 
 
 @dataclass
@@ -49,6 +51,8 @@ def evaluate(entry: dict, m: MachineInfo, device: str, cached: bool = False) -> 
     on_cpu = device == "cpu" or (m.apple_silicon and entry.get("engine") == "faster-whisper")
     if on_cpu:
         if not needs["cpu_ok"]:
+            if m.vram_bytes and not m.nvml:
+                return Verdict("wont_fit", f"needs a graphics card. {GPU_HINT}", "estimate")
             return Verdict("wont_fit", "needs a graphics card", "estimate")
         need, have_bytes, what = needs["ram_gib"], m.ram_bytes, "RAM"
         measured, suffix = None, " (runs on the processor)"
@@ -145,6 +149,17 @@ def select_models(requested: Optional[List[str]], models: dict, m: MachineInfo,
     return run, skipped
 
 
+def skip_hint(item: dict, explicit: bool) -> str:
+    """How to run a skipped model anyway. --force only acts on named models."""
+    name = item["model_id"]
+    if item["verdict"] == "wont_fit":
+        flags = "--force" if explicit else f"--models {name} --force"
+        return f" ({flags} runs it anyway)"
+    if item["verdict"] in ("might_fit", "untested") and not explicit:
+        return f" (--models {name} tries it)"
+    return ""
+
+
 def download_note(entries: List[dict]) -> Optional[str]:
     """One line naming what a run is about to download, or None."""
     missing = [e for e in entries if e.get("needs") and not weights_cached(e)]
@@ -162,7 +177,7 @@ _LABELS = {"fits": "fits", "might_fit": "might fit", "wont_fit": "won't fit",
 def check_lines(models: dict, m: MachineInfo, device: str) -> List[str]:
     out = [f"{m.label}: {describe(m)}" if m.label else describe(m)]
     if m.vram_bytes and not m.nvml:
-        out.append('NVIDIA GPU found but not enabled: pip install -e ".[gpu]"')
+        out.append(GPU_HINT)
     for entry in models.values():
         if entry["engine"] == "nim":
             continue
