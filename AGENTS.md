@@ -112,6 +112,19 @@ See [`SPEC.md`](./SPEC.md) for the v0.4 (NVIDIA NeMo / Canary-Qwen) and v0.5 (co
 - **Two implementations of the cost formulas** (the Python helpers and the page's JavaScript). `tests/test_html_report.py` runs the page script under `node` and compares them; change both together.
 - **`--smoke`** = first clip, `small,large-v3-turbo`; an explicit `--models` or `--limit` wins.
 
+### Computer check and comparable results (step 1 of the 2026-12-12 design)
+Plan: `docs/superpowers/plans/2026-12-12-computer-check-and-comparable-results.md`.
+- **`asr-bench check`** — fits / might fit / won't fit per model, downloads nothing. Requirements live in each `MODELS` entry (`needs`); a new local model must have one.
+- **A run without `--models`** uses every model that fits and is set up; `--force` overrides "won't fit"; the download size is printed first.
+- **`asr-bench setup whisperx|nemo|hf`** — the only copy of the install steps (`asr_setup.py`); the `setup_*.ps1` files are wrappers.
+- **Results** record the machine (no host or user name), an audio fingerprint, runtime versions and skipped models. `--machine-label` names the computer, `--shareable` writes a copy without transcripts or paths, and `compare` shows one column per computer.
+- **Validated:** on the Mac (Apple M4, 2026-12-13) `check`, a faster-whisper run, `--shareable` and `compare`. **Not validated:** anything on Windows or CUDA, `asr-bench setup` on any real machine, and the requirement figures marked "estimate". To try on the 5090, 4090 and 2070:
+  - `pip install -e ".[gpu]"`
+  - `asr-bench check --machine-label "2070 laptop"`
+  - `./setup_nemo_venv.ps1` (and `_hf`, `_whisperx`)
+  - `asr-bench --corpus <same recordings on every computer> --machine-label "2070 laptop" --shareable`
+  - `asr-bench compare <the results files>`
+
 ### v0.6 (Phonon-2) — **IN DESIGN on `feat/v0.6-phonon`, no code yet**
 Spec: `docs/superpowers/specs/2026-10-04-v0.6-phonon-engine-design.md` (revised 2026-10-25); implementation plan not yet written, awaiting spec review.
 - **Credit:** Phonon is the speech recognition engine from **Fermion Research** — <https://github.com/fermionresearch/phonon> (Apache-2.0). The Phonon-2 weights (<https://huggingface.co/FermionResearch/Phonon-2>, CC-BY-4.0) are a derivative of NVIDIA's `parakeet-tdt-0.6b-v3`. asr-bench only calls a Phonon server/CLI; it bundles none of its code or weights.
@@ -235,7 +248,7 @@ python asr_bench.py
 ```
 Defaults:
 - `--corpus ./test-corpus`
-- `--models small,medium,large-v3,large-v3-turbo`
+- `--models` omitted: every model that fits this computer and is set up (`asr-bench check`)
 - `--device auto` (CUDA if available)
 - `--batch-size auto` (probes VRAM, picks a fit)
 - `--vad-filter` (on)
@@ -362,10 +375,10 @@ Strips timing/cue numbers and joins cues into the plain `.txt` the scorer reads.
 
 - **Main script** — `asr_bench.py` is the core. The `engines/` package split landed (v0.5 Phase 0): `engines/base.py` holds the shared types + writers (`ClipResult`, `ModelResult`, `RunConfig`, `Pair`, `Engine`, `render_markdown`, `write_whisperx_vtt`, …), each engine family is its own module (`engines/faster_whisper.py`, `nim.py`, `whisperx.py`, `nemo.py`, `hf.py`), and `engines/__init__.py` assembles the `ENGINES` registry; `asr_bench` re-exports all relocated names so `import asr_bench` / `python asr_bench.py` stay byte-stable. `whisperx_runner.py`, `nemo_runner.py`, and `hf_runner.py` are the standalone subprocess runners (each must run inside a Python ≤ 3.13 venv). PyInstaller binaries remain deferred.
 - **Add a new engine family**: implement the `Engine` ABC (`run(entry, pairs, cfg) -> ModelResult`) in a new `engines/<name>.py` importing shared types `from engines.base import (...)`, register the class in `engines/__init__.py` (`ENGINES["<name>"] = ...`), re-export from `asr_bench.py`, and give its models `"engine": "<name>"` in `MODELS`. `FasterWhisperEngine`, `NimEngine`, `WhisperXEngine`, `NeMoEngine`, and `HFTransformersEngine` are the five reference implementations.
-- **Add a new Whisper variant**: extend the `MODELS` dict (`"engine": "faster-whisper"`) + add an entry to `_MODEL_VRAM_COST` for batch sizing.
+- **Add a new Whisper variant**: extend the `MODELS` dict (`"engine": "faster-whisper"`) with a `needs` block (see `asr-bench check`) + add an entry to `_MODEL_VRAM_COST` for batch sizing.
 - **Add a new WhisperX variant**: extend `MODELS` with `"engine": "whisperx"` and ensure the base model name (before `+whisperx`) maps to a valid faster-whisper model key.
 - **Add a new HF-transformers variant**: extend `MODELS` with `"engine": "hf"` + an `"hf_model"` key (the HuggingFace repo id), or use a `hf:<model>` ad-hoc id. Needs `.venv-hf`.
-- **Tests**: pytest suite under `tests/`. Run `python -m pytest`. 325 pass, 2 skipped (pyannote not installed in core venv — WhisperX diarization tests are subprocess-gated). The NeMo engine is unit-tested via fake adapters and **live-validated on the RTX 5090 (2026-06-07)**. The HF engine is unit-tested via fake adapters; its `run_hf` (transformers pipeline, CUDA) is **live-validated on the RTX 5090 (2026-06-08)**.
+- **Tests**: pytest suite under `tests/`. Run `python -m pytest`. 385 pass, 2 skipped (pyannote not installed in core venv — WhisperX diarization tests are subprocess-gated). The NeMo engine is unit-tested via fake adapters and **live-validated on the RTX 5090 (2026-06-07)**. The HF engine is unit-tested via fake adapters; its `run_hf` (transformers pipeline, CUDA) is **live-validated on the RTX 5090 (2026-06-08)**.
 - **Linting**: `ruff check` (`[tool.ruff.lint]` in `pyproject.toml` selects F and E9). Do not add a second linter. Fix undefined names; do not silence F821.
 - **Parallel implementations rule (standing, Kevin 2026-10-25):** when a change touches one of several parallel implementations (e.g. the Phonon `http` and `cli` transports), apply it to the others in the same commit **or record why it diverges**. The trace is the *Transport parity ledger* in the v0.6 Phonon spec (update it in the same commit as `engines/phonon.py`); a parametrized transport contract test enforces the "Same" rows. Filed with Grimdex as a promotion candidate (`universal/promotions/asr-bench.md`).
 

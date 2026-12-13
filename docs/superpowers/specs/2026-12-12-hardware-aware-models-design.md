@@ -1,6 +1,6 @@
 # New models and hardware-aware recommendations (design)
 
-**Status:** approved by Kevin 2026-12-12 (asr-bench-d003). Nothing here is built yet.
+**Status:** approved by Kevin 2026-12-12 (asr-bench-d003). Step 1 of "Order of work" is built (not yet tried on Windows or CUDA); the rest is not.
 **Supersedes:** the model choice in `2026-10-04-v0.6-phonon-engine-design.md` (Phonon-2). Its transport design still applies, with the changes in "Phonon" below.
 
 ## Intent
@@ -84,7 +84,7 @@ Nemotron 3.5 Transcribe  untested    needs an H100   feedback wanted
 ```
 
 - Each model's needs live in one place, the `MODELS` registry: minimum GPU memory, RAM, disk, supported systems, and whether each figure is **measured** (with the machine) or an **estimate**.
-- "Might fit" covers estimates within 20% of what the computer has.
+- "Might fit" covers figures within 20% of what the computer has: estimates, and also a measurement that is just over, because peak memory varies with clip length. *(Claude's call.)*
 - On Apple silicon, 70% of RAM counts as GPU memory until measured otherwise. *(Claude's call.)*
 - A run without `--models` uses the models that fit **and are already set up**. It never installs anything by itself, and prints the total size before downloading any weights. *(Claude's call.)*
 - A model that won't fit is skipped with its reason. `--force` runs it anyway. *(Claude's call.)*
