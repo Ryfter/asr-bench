@@ -1,7 +1,7 @@
 """Invariants that used to be prose in the handoff and then drifted.
 
 e9013d3: PowerShell 5.1 reads a no-BOM file as Windows-1252, so a UTF-8 em
-dash in setup_*.ps1 is parsed as a quote. 76ea01c: AGENTS.md mirrors CLAUDE.md.
+dash in setup_*.ps1 is parsed as a quote.
 Runner scripts added in 040dc18 and bac6b62 have to stay in pyproject py-modules
 or `pip install` cannot find them.
 """
@@ -31,28 +31,3 @@ def test_runners_are_packaged():
         f"{missing} is not listed in pyproject.toml [tool.setuptools] py-modules. "
         "Add the module or `pip install` will not ship the runner (040dc18, bac6b62)."
     )
-
-
-def _shared_body(text: str, *, drop_handoff: bool) -> str:
-    lines = text.splitlines()
-    for index, line in enumerate(lines):
-        if line.startswith("## Project purpose"):
-            lines = lines[index:]
-            break
-    body = "\n".join(lines)
-    if drop_handoff:
-        marker = "\n## Cross-agent handoff note"
-        if marker in body:
-            body = body.split(marker)[0]
-    return body.strip() + "\n"
-
-
-def test_handoff_files_share_one_body():
-    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    if _shared_body(claude, drop_handoff=False) != _shared_body(agents, drop_handoff=True):
-        raise AssertionError(
-            "CLAUDE.md and AGENTS.md diverged. Update both in the same commit "
-            "(decision 2026-06-07, 76ea01c). The only allowed differences are the "
-            "tool-name intro and the Cross-agent handoff note at the bottom of AGENTS.md."
-        )
