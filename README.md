@@ -88,6 +88,16 @@ stage, [Ollama](https://ollama.ai) is an additional optional dependency (only
 needed with `--llm ollama:...`). WhisperX is **not** a pip extra — it needs a
 separate Python ≤ 3.13 venv (see the WhisperX section below).
 
+### Check what your computer can run
+
+```bash
+asr-bench check
+```
+
+One line per model: **fits**, **might fit** or **won't fit**, whether that figure was measured
+or estimated, the download size, and the setup command if the engine is not installed. It
+downloads and installs nothing.
+
 ### Prepare your corpus
 
 Put audio files and their reference transcripts in matching pairs under one

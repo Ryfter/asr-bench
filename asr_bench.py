@@ -1573,6 +1573,9 @@ def main() -> int:
     if argv and argv[0] == "setup":
         from asr_setup import setup_main
         return setup_main(argv[1:])
+    if argv and argv[0] == "check":
+        from fit import check_main
+        return check_main(argv[1:], MODELS)
     ap = argparse.ArgumentParser(
         description="Benchmark local Whisper variants on your own audio.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,

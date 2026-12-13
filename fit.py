@@ -1,13 +1,17 @@
 """Does a model fit this computer? Reads MODELS "needs"; downloads nothing."""
 from __future__ import annotations
 
+import argparse
+import importlib.util
 import os
 import platform
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Dict, List, Optional
 
-from machine_info import MachineInfo, gpu_budget_bytes
+import machine_info
+from engines.base import _HAS_NVML, _NVML_DEVICE_COUNT
+from machine_info import MachineInfo, describe, gpu_budget_bytes
 
 _GIB = 2**30
 MARGIN = 0.2  # within this share of what the computer has, a model "might fit"
@@ -86,3 +90,71 @@ def weights_cached(entry: dict, cache_dir: Optional[Path] = None) -> bool:
         return snapshots.is_dir() and any(snapshots.glob("*/*"))
 
     return all(present(r) for r in repos)
+
+
+def is_set_up(engine: str, pythons: Dict[str, Optional[str]]) -> bool:
+    """Is this engine's environment there? Nothing is installed by asking."""
+    if engine == "faster-whisper":
+        return True
+    if pythons.get(engine):
+        return True
+    from engines.hf import _default_hf_python
+    from engines.nemo import _default_nemo_python
+    from engines.whisperx import _default_whisperx_python
+    default = {"nemo": _default_nemo_python, "hf": _default_hf_python,
+               "whisperx": _default_whisperx_python}.get(engine)
+    if default is None:
+        return False
+    if engine == "whisperx" and importlib.util.find_spec("torch") is not None:
+        return True
+    return default() is not None
+
+
+_LABELS = {"fits": "fits", "might_fit": "might fit", "wont_fit": "won't fit",
+           "untested": "untested", "unknown": "unknown"}
+
+
+def check_lines(models: dict, m: MachineInfo, device: str) -> List[str]:
+    out = [f"{m.label}: {describe(m)}" if m.label else describe(m)]
+    if m.vram_bytes and not m.nvml:
+        out.append('NVIDIA GPU found but not enabled: pip install -e ".[gpu]"')
+    for entry in models.values():
+        if entry["engine"] == "nim":
+            continue
+        cached = weights_cached(entry)
+        v = evaluate(entry, m, device, cached=cached)
+        if v.status == "fits":
+            size = (entry.get("needs") or {}).get("download_gib")
+            tail = "downloaded" if cached else f"download {size} GiB"
+        else:
+            tail = v.reason
+        if not is_set_up(entry["engine"], {}):
+            tail += f"   not set up: asr-bench setup {entry['engine']}"
+        out.append(f"{entry['display']:<36} {_LABELS[v.status]:<10} {v.basis:<9} {tail}")
+    return out
+
+
+def default_device() -> str:
+    """The same rule a benchmark run uses for --device auto."""
+    return "cuda" if (_HAS_NVML and _NVML_DEVICE_COUNT > 0) else "cpu"
+
+
+def download_disk() -> Path:
+    """The nearest existing folder to where model weights are stored."""
+    path = _hub_cache()
+    while not path.exists() and path != path.parent:
+        path = path.parent
+    return path
+
+
+def check_main(argv: List[str], models: dict) -> int:
+    ap = argparse.ArgumentParser(
+        prog="asr-bench check",
+        description="Which models fit this computer? Downloads and installs nothing.")
+    ap.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
+    ap.add_argument("--machine-label", default=None, help="Name for this computer.")
+    args = ap.parse_args(argv)
+    device = default_device() if args.device == "auto" else args.device
+    m = machine_info.detect_machine(download_disk(), label=args.machine_label)
+    print("\n".join(check_lines(models, m, device)))
+    return 0
