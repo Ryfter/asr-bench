@@ -125,7 +125,12 @@ Plan: `docs/superpowers/plans/2026-12-12-computer-check-and-comparable-results.m
   - `asr-bench --corpus <same recordings on every computer> --machine-label "2070 laptop" --shareable`
   - `asr-bench compare <the results files>`
 
-### v0.6 (Phonon-2) — **IN DESIGN on `feat/v0.6-phonon`, no code yet**
+### Phonon-2.5 and Phonon-Nano (step 3 of the 2026-12-12 design) — **planned, no code yet**
+Current spec: `docs/superpowers/specs/2026-10-04-v0.6-phonon-engine-design.md` (revised 2026-12-13, awaiting review). Current plan: `docs/superpowers/plans/2026-12-13-phonon-2.5-engine.md`. Checked against `fermion-research` 0.2.20: transcription uploads up to 1 GiB (no splitting), `fermion serve` does not serve Nano (CLI only), no Docker.
+
+The notes below describe the earlier Phonon-2 design and are kept as history.
+
+### v0.6 (Phonon-2) — superseded
 Spec: `docs/superpowers/specs/2026-10-04-v0.6-phonon-engine-design.md` (revised 2026-10-25); implementation plan not yet written, awaiting spec review.
 - **Credit:** Phonon is the speech recognition engine from **Fermion Research** — <https://github.com/fermionresearch/phonon> (Apache-2.0). The Phonon-2 weights (<https://huggingface.co/FermionResearch/Phonon-2>, CC-BY-4.0) are a derivative of NVIDIA's `parakeet-tdt-0.6b-v3`. asr-bench only calls a Phonon server/CLI; it bundles none of its code or weights.
 - **Scope:** **Phonon-2 only** (`phonon-2`, new `phonon` engine family, `engines/phonon.py`). Phonon-1 / Big / Micro are out of scope.
