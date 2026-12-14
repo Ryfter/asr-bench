@@ -45,3 +45,6 @@ smoke-*.json
 smoke-*.log
 smoke-*.wav
 run-*.log
+
+# Build output (python -m build); published to the package index, not tracked
+/dist/
