@@ -150,4 +150,11 @@
 
 **I:** credit each work by creator, title, link, date (where the page gives one) and how this differs, including 0xShug0's audio.cpp and `whisper-turbo-mlx`. Check repo visibility before the push and verify with `git rev-list --count '@{u}..HEAD'`.
 
+**Second review**
+- An `untested` model that would be "won't fit" on this computer is skipped (`--force` runs it). This is Review Focus 5.
+- `<id>@audiocpp` entries carry no `needs`, `repos` or `untested`: audio.cpp takes a model file the user already has, so nothing is judged or downloaded. It is a plain `Engine`, not a `RunnerEngine`.
+- Setup hints use `ENGINE_FAMILY`; `.venv-wtm/` and `.venv-phonon/` are git-ignored.
+- `RunnerEngine` is another copy of the clip loop in the HF, NeMo and WhisperX engines, which are left as they are; `AGENTS.md` records that a change to scoring goes to all of them.
+- Commits end `Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>`.
+
 **E:** the Phonon plan's stale test baseline and commit trailer are replaced by this plan's; its engine may keep its own run loop because of the two transports.

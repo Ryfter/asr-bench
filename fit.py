@@ -45,7 +45,12 @@ def _disk_short(needs: dict, m: MachineInfo, cached: bool) -> bool:
 
 def evaluate(entry: dict, m: MachineInfo, device: str, cached: bool = False) -> Verdict:
     needs = entry.get("needs")
-    if entry.get("untested") and not (needs and _disk_short(needs, m, cached)):
+    if entry.get("untested"):
+        known = dict(entry, untested=None)
+        if needs:
+            v = evaluate(known, m, device, cached=cached)
+            if v.status == "wont_fit":
+                return Verdict("wont_fit", f"{entry['untested']}; {v.reason}", v.basis)
         return Verdict("untested", entry["untested"])
     if not needs:
         return Verdict("unknown", "no requirements recorded for this model")
@@ -156,7 +161,8 @@ def select_models(requested: Optional[List[str]], models: dict, m: MachineInfo,
         if verdict is None and not is_set_up(entry["engine"], pythons):
             verdict = "not_set_up"
             engine = entry["engine"]
-            reason = (f"no .venv-{engine} found: run `asr-bench setup {engine}` "
+            family = ENGINE_FAMILY[engine]
+            reason = (f"no .venv-{family} found: run `asr-bench setup {family}` "
                       f"(or setup_{engine}_venv.ps1)")
         if verdict is None:
             run.append(mid)

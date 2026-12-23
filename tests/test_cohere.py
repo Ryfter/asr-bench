@@ -79,3 +79,13 @@ def test_untested_model_still_needs_disk_space():
                         apple_silicon=False, disk_free_bytes=1 * GIB, label=None, nvml=True)
     entry = {"untested": "needs an H100", "needs": {"download_gib": 63}}
     assert fit.evaluate(entry, small, "cuda").status == "wont_fit"
+
+
+def test_untested_model_too_big_for_the_computer_is_skipped():
+    pc = MachineInfo(os="Linux", cpu="c", ram_bytes=64 * GIB, gpu="g", vram_bytes=32 * GIB,
+                     apple_silicon=False, disk_free_bytes=500 * GIB, label=None, nvml=True)
+    needs = {"gpu_gib": 80, "ram_gib": 64, "download_gib": 63, "cpu_ok": False, "measured": None}
+    entry = {"engine": "nemotron", "untested": "needs an H100", "needs": needs}
+    assert fit.evaluate(entry, pc, "cuda").status == "wont_fit"
+    entry["needs"] = dict(needs, gpu_gib=16)
+    assert fit.evaluate(entry, pc, "cuda").status == "untested"
