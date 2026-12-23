@@ -436,7 +436,7 @@ recordings were not the same.
 | `parakeet-tdt-0.6b-v3`, `parakeet-unified-en-0.6b` | NVIDIA | `asr-bench setup nemo` | Apple M4 (processor) |
 | `large-v3-turbo-mlx` (Apple silicon) | OpenAI weights, whisper-turbo-mlx | `asr-bench setup wtm` | Apple M4 |
 | `phonon-2.5`, `phonon-nano` (Nano: Apple silicon) | Fermion Research | `asr-bench setup phonon` | Apple M4 |
-| `vibevoice-asr` (labels speakers) | Microsoft | `asr-bench setup hf` | **not yet** (test run on Apple M4 unfinished) |
+| `vibevoice-asr` (labels speakers) | Microsoft | `asr-bench setup hf` | Apple M4 (7 to 9 times slower than real time) |
 | `nemotron-3.5-transcribe` (labels speakers) | NVIDIA | `asr-bench setup hf` | **nobody yet** (built for an 80 GB H100) |
 | `<model>@audiocpp` | 0xShug0's audio.cpp | you install it | Apple M4, Cohere Nano |
 

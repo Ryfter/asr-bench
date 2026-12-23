@@ -131,7 +131,7 @@ Plans: `docs/superpowers/plans/2026-12-23-remaining-models-and-judging.md` and `
 - **Environments:** `hf` (also Cohere, VibeVoice, Nemotron; transformers 5.27+), `nemo` (torch pinned to 2.11), `wtm`, `phonon`.
 - **Judging** (`judge.py`): the report section and the stored speeds. The HTML report has its own winner card and does not carry this section (deliberate).
 - **audio.cpp** (`<id>@audiocpp`): same model id, separate row, user-supplied program and model file, speaker turns not read.
-- **Run on the Mac (Apple M4, 2026-12-23), synthetic speech only:** Cohere 2.0 and Nano, Parakeet v2/v3/unified, MLX Whisper, Phonon-2.5 (processor; both transports) and Nano, audio.cpp v0.9.9 with Cohere Nano q8_0. VibeVoice: no finished run yet. **Not run:** anything on Windows or CUDA, Nemotron, DER on a speaker model, a long recording on any new model.
+- **Run on the Mac (Apple M4, 2026-12-23), synthetic speech only:** Cohere 2.0 and Nano, Parakeet v2/v3/unified, MLX Whisper, Phonon-2.5 (processor; both transports) and Nano, audio.cpp v0.9.9 with Cohere Nano q8_0. VibeVoice-ASR: WER 0.0, but RTFx 0.12 on the M4 GPU (32 s took 278 s), so it is not practical there. **Not run:** anything on Windows or CUDA, Nemotron, DER on a speaker model, a long recording on any new model.
 - **Found while running:** Phonon-2.5 fails in Fermion's Apple GPU decoder (`[stack] All arrays must have the same shape`, 0.2.20 and 0.2.22), worth reporting upstream; nemo_toolkit 3.1 does not import on torch 2.16.
 - **To try on the 5090, 4090 and 2070:** `asr-bench setup hf|nemo|phonon` (re-run `setup hf` on an old `.venv-hf`), then `asr-bench check`, then a run with the new ids.
 

@@ -12,6 +12,8 @@ MIN_AUDIO_SECS = 120  # shorter than this, speed is mostly warm-up
 _GIB = 2**30
 
 _5090 = "measured 2026-06-07/08 on a 6.8-minute lecture"
+_M4 = "measured 2026-12-23 on 3 minutes of synthetic speech"
+_M4_CPU = f"{_M4}, on the processor"
 REFERENCE = [
     # hardware class, model id, compute type, RTFx, peak GPU GiB or None, source
     ("RTX 5090", "large-v3-turbo", "float16", 129.0, None, f"{_5090}, batch 32"),
@@ -20,6 +22,14 @@ REFERENCE = [
     ("RTX 5090", "canary-qwen-2.5b", "float16", 6.5, 9.8, f"{_5090}, batch 32"),
     ("RTX 5090", "wav2vec2-large-960h", "float16", 328.0, 1.6, f"{_5090}, batch 16"),
     ("RTX 5090", "wav2vec2-conformer-large", "float16", 208.0, 2.9, f"{_5090}, batch 16"),
+    ("Apple M4", "cohere-transcribe-2.0", "int8", 22.0, None, _M4),
+    ("Apple M4", "cohere-transcribe-2.0-nano", "int8", 56.0, None, _M4),
+    ("Apple M4", "large-v3-turbo-mlx", "int8", 13.0, None, _M4),
+    ("Apple M4", "parakeet-tdt-0.6b-v2", "int8", 29.0, None, _M4_CPU),
+    ("Apple M4", "parakeet-tdt-0.6b-v3", "int8", 26.0, None, _M4_CPU),
+    ("Apple M4", "parakeet-unified-en-0.6b", "int8", 25.0, None, _M4_CPU),
+    ("Apple M4", "phonon-2.5", "int8", 54.0, None, _M4_CPU),
+    ("Apple M4", "phonon-nano", "int8", 436.0, None, _M4),
 ]
 
 
