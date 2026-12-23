@@ -136,6 +136,7 @@ from engines.nemo import (  # noqa: E402,F401
     NeMoEngine,
 )
 import fit  # noqa: E402
+import judge
 import machine_info  # noqa: E402
 import run_record  # noqa: E402
 from markdown_table import md_escape as _md_escape, md_row as _md_row  # noqa: E402
@@ -2112,6 +2113,12 @@ def main() -> int:
         results.append(engine_cls().run(entry, pairs, cfg))
 
     md = render_markdown(results, corpus, args, gold_label)
+    # Not in the HTML report, which has its own winner card.
+    judgement = judge.judgement_markdown(
+        results, machine_info.machine_record(machine),
+        args.gold and not asr_detected, args.compute_type)
+    if judgement:
+        md = md + "\n" + judgement
 
     if args.fuse:
         profiles = ["verbatim", "kb"] if args.profile == "both" else [args.profile]
