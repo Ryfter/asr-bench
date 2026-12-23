@@ -10,7 +10,9 @@ from pathlib import Path
 from typing import Dict, Optional
 
 _PACKAGES = {"faster-whisper": "faster-whisper", "whisperx": "whisperx",
-             "nemo": "nemo_toolkit", "hf": "transformers"}
+             "nemo": "nemo_toolkit", "hf": "transformers",
+             "cohere": "transformers", "vibevoice": "transformers",
+             "nemotron": "transformers", "mlx-whisper": "whisper-turbo-mlx"}
 
 
 def audio_digests(pairs) -> Dict[str, str]:

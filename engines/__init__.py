@@ -20,3 +20,6 @@ ENGINES["nemo"] = NeMoEngine
 
 from engines.hf import HFTransformersEngine  # noqa: E402
 ENGINES["hf"] = HFTransformersEngine
+
+from engines.cohere import CohereEngine  # noqa: E402
+ENGINES["cohere"] = CohereEngine

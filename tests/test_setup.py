@@ -14,7 +14,7 @@ def flat(steps):
 
 
 @pytest.mark.parametrize("family, package", [
-    ("whisperx", "whisperx"), ("nemo", "nemo_toolkit[asr]"), ("hf", "transformers>=4.40")])
+    ("whisperx", "whisperx"), ("nemo", "nemo_toolkit[asr]"), ("hf", "transformers>=5.27")])
 def test_torch_is_installed_before_the_family_package(family, package):
     lines = flat(asr_setup.setup_steps(family, "Windows", "cu128", ROOT, PY))
     assert lines[0].startswith("py -3.12 -m venv") and f".venv-{family}" in lines[0]

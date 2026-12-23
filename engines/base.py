@@ -522,6 +522,10 @@ class RunConfig:
     nemo_python: Optional[str] = None
     # hf only
     hf_python: Optional[str] = None
+    # Apple silicon GPU: set when --device was auto on a Mac
+    use_mps: bool = False
+    # mlx-whisper only
+    wtm_python: Optional[str] = None
 
 
 class Engine(ABC):

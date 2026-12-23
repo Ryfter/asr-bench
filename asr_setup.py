@@ -18,7 +18,8 @@ FAMILIES = ("whisperx", "nemo", "hf")
 _PACKAGES = {
     "whisperx": ["whisperx"],
     "nemo": ["nemo_toolkit[asr]"],
-    "hf": ["transformers>=4.40", "soundfile"],
+    "hf": ["transformers>=5.27", "soundfile", "librosa", "accelerate", "sentencepiece",
+           "pyannote.metrics"],
 }
 _REPORTED = {"whisperx": "whisperx", "nemo": "nemo_toolkit", "hf": "transformers"}
 _TORCH_INDEX = "https://download.pytorch.org/whl/"

@@ -85,6 +85,16 @@ def peak_vram_bytes(torch_mod, device: str) -> Optional[int]:
     return None
 
 
+def pick_device(torch_mod, device: str, use_mps: bool = False) -> str:
+    """cuda, mps or cpu. MPS (Apple GPU) only when the caller allows it, so
+    --device cpu on a Mac still means the processor."""
+    if device == "cuda" and torch_mod.cuda.is_available():
+        return "cuda"
+    if use_mps and torch_mod.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
 def run_json_subprocess(cmd, *, timeout: float, env, runner_name: str) -> dict:
     """Run a runner script and parse its stdout JSON.
 

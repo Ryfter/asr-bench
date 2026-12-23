@@ -228,6 +228,26 @@ MODELS: Dict[str, Dict] = {
                   "cpu_ok": True, "measured": "RTX 5090",
                   "repos": ["facebook/wav2vec2-conformer-rope-large-960h-ft"]},
     },
+    "cohere-transcribe-2.0": {
+        "engine": "cohere",
+        "display": "Cohere Transcribe 2.0",
+        "params": "2B", "developer": "Cohere", "languages": "ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh",
+        "hf_model": "CohereLabs/cohere-transcribe-2.0",
+        "notes": "Cohere Transcribe 2.0, Apache 2.0. Word timestamps -> VTT. Transcribed as English.",
+        "needs": {"gpu_gib": 6, "ram_gib": 8, "download_gib": 4.1,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["CohereLabs/cohere-transcribe-2.0"]},
+    },
+    "cohere-transcribe-2.0-nano": {
+        "engine": "cohere",
+        "display": "Cohere Transcribe 2.0 Nano",
+        "params": "450M", "developer": "Cohere", "languages": "ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh",
+        "hf_model": "CohereLabs/cohere-transcribe-2.0-nano",
+        "notes": "Cohere Transcribe 2.0, Apache 2.0. Word timestamps -> VTT. Transcribed as English.",
+        "needs": {"gpu_gib": 2, "ram_gib": 4, "download_gib": 0.9,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["CohereLabs/cohere-transcribe-2.0-nano"]},
+    },
     "canary-nim": {
         "engine": "nim",
         "display": "Canary (NIM)",
@@ -1227,7 +1247,7 @@ def render_markdown(
     lines.append("")
 
     if any_diar:
-        lines.append("> **Diarization:** speaker labels are pyannote hypotheses. **DER%** is "
+        lines.append("> **Diarization:** speaker labels are model output. **DER%** is "
                      "shown only for clips with an `<base>.rttm` ground-truth sidecar (pyannote.metrics "
                      "defaults). Speakers = detected speaker count.")
         lines.append("")
@@ -1804,11 +1824,14 @@ def main() -> int:
     # Which models run: see fit.select_models. Without --models, only those that
     # fit and are set up. Nothing is installed here.
     device = args.device
+    asked_device = args.device
+    use_mps = device == "auto" and machine_info.is_apple_silicon()
     if device == "auto":
         device = "cuda" if (_HAS_NVML and _NVML_DEVICE_COUNT > 0) else "cpu"
     args.device = device
 
     machine = machine_info.detect_machine(fit.download_disk(), label=args.machine_label)
+    machine.cpu_only = asked_device == "cpu"
     pythons = {"whisperx": args.whisperx_python, "nemo": args.nemo_python, "hf": args.hf_python}
     if device == "cpu" and machine.vram_bytes and not machine.nvml:
         print(f"WARNING: running on the processor. {fit.GPU_HINT}", file=sys.stderr)
@@ -1908,6 +1931,7 @@ def main() -> int:
         whisperx_python=args.whisperx_python,
         nemo_python=args.nemo_python,
         hf_python=args.hf_python,
+        use_mps=use_mps,
         diarize=args.diarize,
         hf_token=args.hf_token or os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN"),
         min_speakers=args.min_speakers,
@@ -1969,6 +1993,10 @@ def main() -> int:
             engine = resolve_model_entry(model_id)["engine"]
             runtimes[model_id] = run_record.runtime_info(
                 engine, args.compute_type, fit.engine_python(engine, pythons))
+            if engine == "mlx-whisper":
+                runtimes[model_id]["device"] = "mlx"
+            elif use_mps and engine in fit.MPS_ENGINES:
+                runtimes[model_id]["device"] = "mps"
         document = build_results_document(
             results, corpus=corpus, cfg=cfg, args=args, gold_label=gold_label,
             pairs=pairs, report_path=output_path, generated_at=generated_at,
