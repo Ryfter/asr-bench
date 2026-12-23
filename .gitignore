@@ -48,3 +48,5 @@ run-*.log
 
 # Build output (python -m build); published to the package index, not tracked
 /dist/
+.venv-wtm/
+.venv-phonon/

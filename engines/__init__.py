@@ -20,3 +20,19 @@ ENGINES["nemo"] = NeMoEngine
 
 from engines.hf import HFTransformersEngine  # noqa: E402
 ENGINES["hf"] = HFTransformersEngine
+
+from engines.cohere import CohereEngine  # noqa: E402
+ENGINES["cohere"] = CohereEngine
+
+from engines.mlx_whisper import MlxWhisperEngine  # noqa: E402
+ENGINES["mlx-whisper"] = MlxWhisperEngine
+
+from engines.phonon import PhononEngine  # noqa: E402
+ENGINES["phonon"] = PhononEngine
+
+from engines.speakers import NemotronEngine, VibeVoiceEngine  # noqa: E402
+ENGINES["vibevoice"] = VibeVoiceEngine
+ENGINES["nemotron"] = NemotronEngine
+
+from engines.audiocpp import AudioCppEngine  # noqa: E402
+ENGINES["audiocpp"] = AudioCppEngine

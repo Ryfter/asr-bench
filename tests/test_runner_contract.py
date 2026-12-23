@@ -13,9 +13,13 @@ import sys
 
 import pytest
 
+import cohere_runner
 import hf_runner
 import nemo_runner
+import nemotron_runner
 import runner_json
+import vibevoice_runner
+import wtm_runner
 import whisperx_runner
 
 
@@ -23,6 +27,10 @@ import whisperx_runner
     (whisperx_runner, "run_whisperx"),
     (nemo_runner, "run_nemo"),
     (hf_runner, "run_hf"),
+    (cohere_runner, "run_cohere"),
+    (wtm_runner, "run_wtm"),
+    (vibevoice_runner, "run_vibevoice"),
+    (nemotron_runner, "run_nemotron"),
 ])
 def test_runner_main_emits_only_json_on_stdout(module, run_name, monkeypatch, capsys):
     def fake_run(*args, **kwargs):
@@ -62,7 +70,7 @@ def test_setup_scripts_delegate_to_asr_setup():
     import asr_setup
 
     root = Path(__file__).resolve().parent.parent
-    for family in asr_setup.FAMILIES:
+    for family in ("whisperx", "nemo", "hf"):  # the CUDA families with a wrapper
         text = (root / f"setup_{family}_venv.ps1").read_text(encoding="utf-8")
         assert re.search(rf'asr_setup\.py"?\s+{family}\b', text), family
         assert "exit $LASTEXITCODE" in text, family

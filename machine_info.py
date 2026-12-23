@@ -30,6 +30,7 @@ class MachineInfo:
     disk_free_bytes: Optional[int]
     label: Optional[str] = None
     nvml: bool = False
+    cpu_only: bool = False  # --device cpu was asked for
 
 
 def _output(cmd: list) -> Optional[str]:
@@ -95,6 +96,10 @@ def _nvidia() -> Tuple[Optional[str], Optional[int], bool]:
         if len(parts) == 2 and parts[1].isdigit():
             return parts[0], int(parts[1]) * 1024**2, False
     return None, None, False
+
+
+def is_apple_silicon() -> bool:
+    return platform.system() == "Darwin" and platform.machine() == "arm64"
 
 
 def detect_machine(disk_path: Path, label: Optional[str] = None) -> MachineInfo:

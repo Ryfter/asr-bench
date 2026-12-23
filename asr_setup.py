@@ -13,14 +13,19 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-FAMILIES = ("whisperx", "nemo", "hf")
+FAMILIES = ("whisperx", "nemo", "hf", "wtm", "phonon")
 
 _PACKAGES = {
     "whisperx": ["whisperx"],
     "nemo": ["nemo_toolkit[asr]"],
-    "hf": ["transformers>=4.40", "soundfile"],
+    "hf": ["transformers>=5.27", "soundfile", "librosa", "accelerate", "sentencepiece",
+           "pyannote.metrics"],
+    "wtm": ["whisper-turbo-mlx"],
+    "phonon": ["fermion-research"],
 }
-_REPORTED = {"whisperx": "whisperx", "nemo": "nemo_toolkit", "hf": "transformers"}
+_REPORTED = {"whisperx": "whisperx", "nemo": "nemo_toolkit", "hf": "transformers",
+             "wtm": "whisper-turbo-mlx",
+             "phonon": "fermion-research"}
 _TORCH_INDEX = "https://download.pytorch.org/whl/"
 
 
@@ -55,12 +60,29 @@ def setup_steps(family: str, system: str, cuda_index: str, root: Path,
                 python: List[str]) -> List[List[str]]:
     py = str(venv_python(root, family, system))
     pip = [py, "-m", "pip", "install"]
+    venv = python + ["-m", "venv", str(root / f".venv-{family}")]
+    version = [py, "-c", "import importlib.metadata as m; "
+               f"print('{_REPORTED[family]}', m.version('{_REPORTED[family]}'))"]
+    if family == "wtm":  # MLX: no torch, Apple only
+        return [venv, pip + ["--upgrade", "pip"], pip + _PACKAGES[family], version]
+    if family == "phonon":  # processor or MLX; no CUDA build
+        torch = pip + ["torch"]
+        if system == "Linux":
+            torch += ["--index-url", _TORCH_INDEX + "cpu"]
+        package = "fermion-research"
+        if system == "Darwin" and platform.machine() == "arm64":
+            package += "[mlx]"
+        return [venv, pip + ["--upgrade", "pip"], torch, pip + [package], version]
     # torch FIRST: a bare install of the family package can pull the CPU-only
     # torch wheel on Windows and then run on the processor without saying so.
     torch = pip + ["torch", "torchvision", "torchaudio"]
+    if family == "nemo" and cuda_index != "cu124":  # cu124 stops before 2.11
+        # nemo_toolkit 3.1 fails to import on torch 2.16 (no torch.jit.script);
+        # 2.11 is the version it was validated with.
+        torch = pip + ["torch==2.11.*", "torchvision==0.26.*", "torchaudio==2.11.*"]
     if system != "Darwin" and not (system == "Windows" and cuda_index == "cpu"):
         torch += ["--index-url", _TORCH_INDEX + cuda_index]
-    steps = [python + ["-m", "venv", str(root / f".venv-{family}")],
+    steps = [venv,
              pip + ["--upgrade", "pip"], torch, pip + _PACKAGES[family]]
     if system != "Darwin" and cuda_index != "cpu":
         steps.append([py, "-c",
@@ -80,6 +102,9 @@ def setup_main(argv: List[str]) -> int:
                     help="PyTorch CUDA build (cu128, cu124 or cpu). Ignored on macOS.")
     args = ap.parse_args(argv)
     system = platform.system()
+    if args.family == "wtm" and system != "Darwin":
+        print("ERROR: MLX runs only on Apple silicon Macs.", file=sys.stderr)
+        return 2
     root = venv_root()
     try:
         python = find_python312(system)

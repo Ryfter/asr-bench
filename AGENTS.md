@@ -125,10 +125,15 @@ Plan: `docs/superpowers/plans/2026-12-12-computer-check-and-comparable-results.m
   - `asr-bench --corpus <same recordings on every computer> --machine-label "2070 laptop" --shareable`
   - `asr-bench compare <the results files>`
 
-### Phonon-2.5 and Phonon-Nano (step 3 of the 2026-12-12 design) — **planned, no code yet**
-Current spec: `docs/superpowers/specs/2026-10-04-v0.6-phonon-engine-design.md` (revised 2026-12-13, awaiting review). Current plan: `docs/superpowers/plans/2026-12-13-phonon-2.5-engine.md`. Checked against `fermion-research` 0.2.20: transcription uploads up to 1 GiB (no splitting), `fermion serve` does not serve Nano (CLI only), no Docker.
-
-The notes below describe the earlier Phonon-2 design and are kept as history.
+### Phonon-2.5 and Phonon-Nano, and the rest of the 2026-12-12 design — **built on `feat/all-models`**
+Plans: `docs/superpowers/plans/2026-12-23-remaining-models-and-judging.md` and `2026-12-13-phonon-2.5-engine.md`.
+- **Engines:** `engines/runner.py` is the shared base for models that run a script in their own venv (Cohere, MLX Whisper, VibeVoice, Nemotron, Phonon, audio.cpp). The HF, NeMo and WhisperX engines keep their own copy of the clip loop: **a change to scoring or captions goes to all of them.**
+- **Environments:** `hf` (also Cohere, VibeVoice, Nemotron; transformers 5.27+), `nemo` (torch pinned to 2.11), `wtm`, `phonon`.
+- **Judging** (`judge.py`): the report section and the stored speeds. The HTML report has its own winner card and does not carry this section (deliberate).
+- **audio.cpp** (`<id>@audiocpp`): same model id, separate row, user-supplied program and model file, speaker turns not read.
+- **Run on the Mac (Apple M4, 2026-12-23), synthetic speech only:** Cohere 2.0 and Nano, Parakeet v2/v3/unified, MLX Whisper, Phonon-2.5 (processor; both transports) and Nano, audio.cpp v0.9.9 with Cohere Nano q8_0. VibeVoice-ASR: WER 0.0, but RTFx 0.12 on the M4 GPU (32 s took 278 s), so it is not practical there. **Not run:** anything on Windows or CUDA, Nemotron, DER on a speaker model, a long recording on any new model.
+- **Found while running:** Phonon-2.5 fails in Fermion's Apple GPU decoder (`[stack] All arrays must have the same shape`, 0.2.20 and 0.2.22), worth reporting upstream; nemo_toolkit 3.1 does not import on torch 2.16.
+- **To try on the 5090, 4090 and 2070:** `asr-bench setup hf|nemo|phonon` (re-run `setup hf` on an old `.venv-hf`), then `asr-bench check`, then a run with the new ids.
 
 ### v0.6 (Phonon-2) — superseded
 Spec: `docs/superpowers/specs/2026-10-04-v0.6-phonon-engine-design.md` (revised 2026-10-25); implementation plan not yet written, awaiting spec review.
@@ -383,7 +388,7 @@ Strips timing/cue numbers and joins cues into the plain `.txt` the scorer reads.
 - **Add a new Whisper variant**: extend the `MODELS` dict (`"engine": "faster-whisper"`) with a `needs` block (see `asr-bench check`) + add an entry to `_MODEL_VRAM_COST` for batch sizing.
 - **Add a new WhisperX variant**: extend `MODELS` with `"engine": "whisperx"` and ensure the base model name (before `+whisperx`) maps to a valid faster-whisper model key.
 - **Add a new HF-transformers variant**: extend `MODELS` with `"engine": "hf"` + an `"hf_model"` key (the HuggingFace repo id), or use a `hf:<model>` ad-hoc id. Needs `.venv-hf`.
-- **Tests**: pytest suite under `tests/`. Run `python -m pytest`. 409 pass, 2 skipped (pyannote not installed in core venv — WhisperX diarization tests are subprocess-gated). The NeMo engine is unit-tested via fake adapters and **live-validated on the RTX 5090 (2026-06-07)**. The HF engine is unit-tested via fake adapters; its `run_hf` (transformers pipeline, CUDA) is **live-validated on the RTX 5090 (2026-06-08)**.
+- **Tests**: pytest suite under `tests/`. Run `python -m pytest`. 487 pass, 2 skipped (pyannote not installed in core venv — WhisperX diarization tests are subprocess-gated). The NeMo engine is unit-tested via fake adapters and **live-validated on the RTX 5090 (2026-06-07)**. The HF engine is unit-tested via fake adapters; its `run_hf` (transformers pipeline, CUDA) is **live-validated on the RTX 5090 (2026-06-08)**.
 - **Linting**: `ruff check` (`[tool.ruff.lint]` in `pyproject.toml` selects F and E9). Do not add a second linter. Fix undefined names; do not silence F821.
 - **Parallel implementations rule (standing, Kevin 2026-10-25):** when a change touches one of several parallel implementations (e.g. the Phonon `http` and `cli` transports), apply it to the others in the same commit **or record why it diverges**. The trace is the *Transport parity ledger* in the v0.6 Phonon spec (update it in the same commit as `engines/phonon.py`); a parametrized transport contract test enforces the "Same" rows. Filed with Grimdex as a promotion candidate (`universal/promotions/asr-bench.md`).
 
@@ -444,3 +449,4 @@ Checked by `tests/test_repo_invariants.py`. Do not leave these as prose only.
 - **2026-12-12 (PR #10)** — A static offline HTML report is written beside every markdown report by default (asr-bench-d001). Still CLI only: the page has no server and runs no benchmarks.
 - **2026-12-13** — A run without `--models` now uses every model that fits the computer and is set up, instead of a fixed list, and a model that does not fit is skipped unless `--force` (asr-bench-d003). The install steps live only in `asr_setup.py`; an installed (not checkout) package builds its environments in `~/.asr-bench`.
 - **2026-12-12** — `AGENTS.md` is the single agent guide (grimdex-d057). The former `CLAUDE.md` is kept as `oldclaude.mdold`, a frozen copy that agents do not load; this supersedes the 2026-06-07 mirror rule. The repo is public.
+- **2026-12-23** — Built the rest of the hardware-aware design (Parakeet v3 and unified, MLX Whisper, Phonon, Cohere 2.0 and Nano, VibeVoice, Nemotron, the audio.cpp route, judging). Cohere went first at Kevin's request. Ran on an Apple M4 only.

@@ -522,6 +522,19 @@ class RunConfig:
     nemo_python: Optional[str] = None
     # hf only
     hf_python: Optional[str] = None
+    # Apple silicon GPU: set when --device was auto on a Mac
+    use_mps: bool = False
+    # mlx-whisper only
+    wtm_python: Optional[str] = None
+    # phonon only
+    phonon_transport: str = "auto"
+    phonon_url: Optional[str] = None
+    phonon_api_key: Optional[str] = None
+    phonon_python: Optional[str] = None
+    # audio.cpp only
+    audiocpp: Optional[str] = None
+    audiocpp_models: Optional[Dict[str, str]] = None
+    audiocpp_backend: str = "best"
 
 
 class Engine(ABC):
