@@ -140,6 +140,7 @@ import machine_info  # noqa: E402
 import run_record  # noqa: E402
 from markdown_table import md_escape as _md_escape, md_row as _md_row  # noqa: E402
 from whisperx_runner import DEFAULT_DIARIZE_MODEL  # noqa: E402
+from engines import audiocpp  # noqa: E402
 from engines.phonon import make_phonon_adapter  # noqa: E402
 from engines.hf import (  # noqa: E402,F401
     HFResult, HFAdapter, FakeHFAdapter, SubprocessHF,
@@ -370,6 +371,17 @@ def resolve_model_entry(model_id: str) -> Dict:
         entry.setdefault("engine", "faster-whisper")
         entry["id"] = model_id
         return entry
+    if model_id.endswith("@audiocpp"):
+        base_id = model_id[:-len("@audiocpp")]
+        if base_id not in audiocpp.FAMILIES:
+            raise ValueError(f"audio.cpp route is not offered for '{base_id}' "
+                             f"(choices: {', '.join(audiocpp.FAMILIES)})")
+        base = MODELS[base_id]
+        # No "needs": the user brings the model file, so nothing is judged or downloaded.
+        return {"id": model_id, "base_id": base_id, "engine": "audiocpp",
+                "display": f"{base['display']} (audio.cpp)", "developer": base["developer"],
+                "params": base["params"], "languages": base["languages"],
+                "notes": "Run by audio.cpp; RTFx includes loading the model."}
     wx = _WHISPERX_RE.match(model_id)
     if wx:
         size = wx.group(1).strip()
@@ -1680,18 +1692,21 @@ def _save_html_report(results, args, corpus: Path, gold_label: str,
     print(f"Saved HTML report to {html_path}")
 
 
-def _phonon_preflight(requested: List[str], cfg: "RunConfig", skipped: List[Dict]) -> List[str]:
-    """Drop (and record) a Phonon model that cannot be served or downloaded."""
+def _preflight(requested: List[str], cfg: "RunConfig", skipped: List[Dict]) -> List[str]:
+    """Drop (and record) a Phonon model that cannot be served or downloaded, and
+    an audio.cpp row without its program or model file."""
     keep: List[str] = []
     for model_id in requested:
         entry = resolve_model_entry(model_id)
-        if entry["engine"] != "phonon":
-            keep.append(model_id)
-            continue
-        try:
-            ok, why = make_phonon_adapter(cfg, entry).check(model_id)
-        except (RuntimeError, ValueError) as e:
-            ok, why = False, str(e)
+        if entry["engine"] == "audiocpp":
+            ok, why = audiocpp.check(cfg, entry["base_id"])
+        elif entry["engine"] == "phonon":
+            try:
+                ok, why = make_phonon_adapter(cfg, entry).check(model_id)
+            except (RuntimeError, ValueError) as e:
+                ok, why = False, str(e)
+        else:
+            ok, why = True, "ok"
         if ok:
             keep.append(model_id)
             continue
@@ -1804,6 +1819,11 @@ def main() -> int:
                     help="API key of that server (else PHONON_API_KEY). Never saved.")
     ap.add_argument("--phonon-python", default=None,
                     help="Python of the Phonon environment (auto-detects ./.venv-phonon).")
+    ap.add_argument("--audiocpp", default=None,
+                    help="Path to your audiocpp_cli, for <model>@audiocpp rows.")
+    ap.add_argument("--audiocpp-model", action="append", default=[], metavar="[ID=]PATH",
+                    help="Model file for an @audiocpp row. Repeat for several.")
+    ap.add_argument("--audiocpp-backend", choices=audiocpp.BACKENDS, default="best")
     ap.add_argument("--diarize", action=argparse.BooleanOptionalAction, default=True,
                     help="Run pyannote speaker diarization for whisperx models (default on). "
                          "Without an HF token it warns and falls back to alignment-only.")
@@ -2060,6 +2080,9 @@ def main() -> int:
         phonon_url=args.phonon_url,
         phonon_api_key=args.phonon_api_key,
         phonon_python=args.phonon_python,
+        audiocpp=args.audiocpp,
+        audiocpp_models=audiocpp.parse_model_args(args.audiocpp_model),
+        audiocpp_backend=args.audiocpp_backend,
         diarize=args.diarize,
         hf_token=args.hf_token or os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN"),
         min_speakers=args.min_speakers,
@@ -2070,7 +2093,7 @@ def main() -> int:
     if note:
         print(note, flush=True)
 
-    requested = _phonon_preflight(requested, cfg, skipped)
+    requested = _preflight(requested, cfg, skipped)
     if not requested:
         print("ERROR: no runnable models left. See `asr-bench check`.", file=sys.stderr)
         return 2
@@ -2079,6 +2102,9 @@ def main() -> int:
     results: List[ModelResult] = []
     for model_id in requested:
         entry = resolve_model_entry(model_id)
+        if entry["engine"] == "audiocpp":
+            quant = audiocpp.quant_of(audiocpp.model_file(cfg, entry["base_id"]) or "")
+            entry["display"] = entry["display"].replace("(audio.cpp)", f"(audio.cpp {quant})")
         engine_cls = ENGINES.get(entry["engine"])
         if engine_cls is None:
             print(f"ERROR: no engine registered for '{entry['engine']}' (model {model_id})", file=sys.stderr)
@@ -2127,6 +2153,11 @@ def main() -> int:
             engine = resolve_model_entry(model_id)["engine"]
             runtimes[model_id] = run_record.runtime_info(
                 engine, args.compute_type, fit.engine_python(engine, pythons))
+            if engine == "audiocpp":
+                base_id = resolve_model_entry(model_id)["base_id"]
+                runtimes[model_id]["compression"] = audiocpp.quant_of(
+                    audiocpp.model_file(cfg, base_id) or "")
+                runtimes[model_id]["device"] = args.audiocpp_backend
             if engine == "mlx-whisper":
                 runtimes[model_id]["device"] = "mlx"
             elif use_mps and engine in fit.MPS_ENGINES:

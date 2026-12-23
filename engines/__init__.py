@@ -33,3 +33,6 @@ ENGINES["phonon"] = PhononEngine
 from engines.speakers import NemotronEngine, VibeVoiceEngine  # noqa: E402
 ENGINES["vibevoice"] = VibeVoiceEngine
 ENGINES["nemotron"] = NemotronEngine
+
+from engines.audiocpp import AudioCppEngine  # noqa: E402
+ENGINES["audiocpp"] = AudioCppEngine

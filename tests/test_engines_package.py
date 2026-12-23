@@ -5,7 +5,7 @@ import asr_bench
 
 
 def test_engines_registry_has_all_families():
-    assert set(asr_bench.ENGINES) == {"faster-whisper", "nim", "whisperx", "nemo", "hf", "cohere", "mlx-whisper", "phonon", "vibevoice", "nemotron"}
+    assert set(asr_bench.ENGINES) == {"faster-whisper", "nim", "whisperx", "nemo", "hf", "cohere", "mlx-whisper", "phonon", "vibevoice", "nemotron", "audiocpp"}
 
 
 def test_relocated_names_still_resolve_from_asr_bench():

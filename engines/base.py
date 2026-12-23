@@ -531,6 +531,10 @@ class RunConfig:
     phonon_url: Optional[str] = None
     phonon_api_key: Optional[str] = None
     phonon_python: Optional[str] = None
+    # audio.cpp only
+    audiocpp: Optional[str] = None
+    audiocpp_models: Optional[Dict[str, str]] = None
+    audiocpp_backend: str = "best"
 
 
 class Engine(ABC):

@@ -167,7 +167,7 @@ def test_setup_steps_have_no_cuda(system):
 def test_preflight_skips_only_the_unserved_model():
     skipped = []
     with server() as url:
-        kept = asr_bench._phonon_preflight(
+        kept = asr_bench._preflight(
             ["small", "phonon-2.5", "phonon-nano"],
             _cfg(phonon_url=url, phonon_python="/nonexistent"), skipped)
     assert kept == ["small", "phonon-2.5"]

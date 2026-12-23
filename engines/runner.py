@@ -106,6 +106,10 @@ class RunnerEngine(Engine):
     def override_python(self, cfg: RunConfig) -> Optional[str]:
         return getattr(cfg, f"{self.family}_python", None)
 
+    def failed_note(self) -> str:
+        return (f"ALL CLIPS FAILED — check `asr-bench setup {self.family}` "
+                "and stderr above")
+
     def runner_args(self, audio: str, entry: Dict, cfg: RunConfig,
                     rttm: Optional[str]) -> List[str]:
         raise NotImplementedError
@@ -179,6 +183,5 @@ class RunnerEngine(Engine):
         if extra_notes:
             result_model.notes = " ".join([result_model.notes, *extra_notes])
         if not result_model.clips:
-            result_model.notes = (f"ALL CLIPS FAILED — check `asr-bench setup {self.family}` "
-                                  "and stderr above")
+            result_model.notes = self.failed_note()
         return result_model
