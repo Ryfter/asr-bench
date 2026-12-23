@@ -16,7 +16,9 @@ import pytest
 import cohere_runner
 import hf_runner
 import nemo_runner
+import nemotron_runner
 import runner_json
+import vibevoice_runner
 import wtm_runner
 import whisperx_runner
 
@@ -27,6 +29,8 @@ import whisperx_runner
     (hf_runner, "run_hf"),
     (cohere_runner, "run_cohere"),
     (wtm_runner, "run_wtm"),
+    (vibevoice_runner, "run_vibevoice"),
+    (nemotron_runner, "run_nemotron"),
 ])
 def test_runner_main_emits_only_json_on_stdout(module, run_name, monkeypatch, capsys):
     def fake_run(*args, **kwargs):

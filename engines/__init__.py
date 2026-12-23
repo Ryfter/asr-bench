@@ -29,3 +29,7 @@ ENGINES["mlx-whisper"] = MlxWhisperEngine
 
 from engines.phonon import PhononEngine  # noqa: E402
 ENGINES["phonon"] = PhononEngine
+
+from engines.speakers import NemotronEngine, VibeVoiceEngine  # noqa: E402
+ENGINES["vibevoice"] = VibeVoiceEngine
+ENGINES["nemotron"] = NemotronEngine

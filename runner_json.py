@@ -46,12 +46,23 @@ def needs_wav_decode(audio: str) -> bool:
     return not audio.lower().endswith(".wav")
 
 
-def ffmpeg_to_wav(audio: str, *, prefix: str, engine_label: str) -> str:
-    """Decode audio to a temp 16 kHz mono WAV. Caller deletes the file."""
+def read_wav(path: str):
+    """float32 samples from a 16-bit mono wav made by ffmpeg_to_wav."""
+    import wave
+
+    import numpy as np
+    with wave.open(path, "rb") as f:
+        raw = f.readframes(f.getnframes())
+    return np.frombuffer(raw, dtype="<i2").astype("float32") / 32768.0
+
+
+def ffmpeg_to_wav(audio: str, *, prefix: str, engine_label: str,
+                  rate: int = SAMPLE_RATE) -> str:
+    """Decode audio to a temp mono WAV (16 kHz by default). Caller deletes the file."""
     fd, wav = tempfile.mkstemp(suffix=".wav", prefix=prefix)
     os.close(fd)
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-           "-i", audio, "-ac", "1", "-ar", str(SAMPLE_RATE), "-vn", wav]
+           "-i", audio, "-ac", "1", "-ar", str(rate), "-vn", wav]
     try:
         subprocess.run(cmd, check=True)
     except FileNotFoundError:

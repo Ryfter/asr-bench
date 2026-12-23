@@ -14,7 +14,7 @@ import time
 from hf_runner import _segments_from_words
 from runner_json import (
     SAMPLE_RATE, emit_json_document, ffmpeg_to_wav, peak_vram_bytes,
-    pick_device,
+    pick_device, read_wav,
 )
 
 BATCH = 4  # chunks of up to 35 s per generate call
@@ -30,16 +30,6 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--use-mps", action="store_true")
     ap.add_argument("--language", default="en")
     return ap
-
-
-def read_wav(path: str):
-    """16 kHz mono float32 samples from a 16-bit wav made by ffmpeg_to_wav."""
-    import wave
-
-    import numpy as np
-    with wave.open(path, "rb") as f:
-        raw = f.readframes(f.getnframes())
-    return np.frombuffer(raw, dtype="<i2").astype("float32") / 32768.0
 
 
 def words_from_alignment(aligned, durations) -> list:
