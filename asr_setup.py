@@ -76,7 +76,7 @@ def setup_steps(family: str, system: str, cuda_index: str, root: Path,
     # torch FIRST: a bare install of the family package can pull the CPU-only
     # torch wheel on Windows and then run on the processor without saying so.
     torch = pip + ["torch", "torchvision", "torchaudio"]
-    if family == "nemo":
+    if family == "nemo" and cuda_index != "cu124":  # cu124 stops before 2.11
         # nemo_toolkit 3.1 fails to import on torch 2.16 (no torch.jit.script);
         # 2.11 is the version it was validated with.
         torch = pip + ["torch==2.11.*", "torchvision==0.26.*", "torchaudio==2.11.*"]

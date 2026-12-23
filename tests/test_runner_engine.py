@@ -66,3 +66,9 @@ def test_speakers_and_der_reach_clip_result(tmp_path):
 
 def test_cohere_and_hf_share_an_environment():
     assert ENGINE_FAMILY["cohere"] == ENGINE_FAMILY["hf"] == "hf"
+
+
+def test_untimed_words_are_still_scored(tmp_path):
+    r = _run(tmp_path, {"text": "hello world",
+                        "segments": [{"start": 0, "end": 1, "text": "hello"}]})
+    assert r.clips[0].wer == 0

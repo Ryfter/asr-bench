@@ -123,6 +123,6 @@ def run_json_subprocess(cmd, *, timeout: float, env, runner_name: str) -> dict:
         ) from None
     if proc.returncode != 0:
         raise RuntimeError(
-            f"{runner_name} failed ({proc.returncode}): {proc.stderr[:500]}"
+            f"{runner_name} failed ({proc.returncode}): {proc.stderr[-800:]}"
         )
     return json.loads(proc.stdout)

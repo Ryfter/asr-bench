@@ -14,8 +14,6 @@ from runner_json import (
 from speaker_output import finish, segments_from_items
 
 RATE = 24000  # the model's audio tokenizer
-# Encode the audio a minute at a time, so memory does not grow with the recording.
-TOKENIZER_CHUNK = RATE * 60
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -40,7 +38,11 @@ def result_from_parsed(parsed) -> dict:
 def run_vibevoice(audio: str, model: str, device: str, use_mps: bool = False,
                   rttm=None) -> dict:
     import torch
-    from transformers import AutoProcessor, VibeVoiceAsrForConditionalGeneration
+    try:
+        from transformers import AutoProcessor, VibeVoiceAsrForConditionalGeneration
+    except ImportError as e:
+        raise RuntimeError("This model needs transformers 5.27 or newer. "
+                           f"Run: asr-bench setup hf ({e})") from e
 
     device = pick_device(torch, device, use_mps)
     if device == "cuda":
@@ -56,7 +58,8 @@ def run_vibevoice(audio: str, model: str, device: str, use_mps: bool = False,
     t0 = time.time()
     inputs = processor.apply_transcription_request(audio=samples).to(device, net.dtype)
     with torch.inference_mode():
-        ids = net.generate(**inputs, acoustic_tokenizer_chunk_size=TOKENIZER_CHUNK)
+        # The model encodes the audio a minute at a time (its own config).
+        ids = net.generate(**inputs)
     ids = ids[:, inputs["input_ids"].shape[1]:]
     result = result_from_parsed(processor.decode(ids, return_format="parsed")[0])
     result.update(words=[], transcribe_sec=time.time() - t0, language="en",

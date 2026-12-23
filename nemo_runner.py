@@ -107,11 +107,16 @@ def _wav_seconds(path: str) -> float:
         return 0.0
 
 
-def transcribe_asr(asr, audio: str):
+_MAY_LACK_TIMESTAMPS = {"nvidia/parakeet-unified-en-0.6b"}
+
+
+def transcribe_asr(asr, audio: str, model: str):
     """(hypothesis, has timestamps). A model without them still gives its text."""
     try:
         return asr.transcribe([audio], timestamps=True)[0], True
     except Exception as e:
+        if model not in _MAY_LACK_TIMESTAMPS:
+            raise
         print(f"WARNING: no timestamps from this model: {e}", file=sys.stderr)
         hyp = asr.transcribe([audio])[0]
         return hyp, False
@@ -182,7 +187,7 @@ def run_nemo(audio: str, model: str, device: str, language: str = "en",
             asr = asr.to("cuda")
         configure_long_audio(asr, model, _wav_seconds(audio))
         t0 = time.time()
-        hyp, timed = transcribe_asr(asr, audio)
+        hyp, timed = transcribe_asr(asr, audio, model)
         transcribe_sec = time.time() - t0
         ts = (getattr(hyp, "timestamp", {}) or {}) if timed else {}
         segments = _segments_to_json(ts.get("segment"))

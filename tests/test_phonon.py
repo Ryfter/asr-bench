@@ -200,3 +200,19 @@ def test_apple_gpu_failure_retries_on_the_processor(tmp_path, monkeypatch):
     monkeypatch.setattr(phonon.machine_info, "is_apple_silicon", lambda: False)
     with pytest.raises(RuntimeError):
         phonon.CliPhonon("py").transcribe(audio, "phonon-2.5")
+
+
+def test_skip_reason_is_not_shared():
+    from run_record import shareable_copy
+    out = shareable_copy({"skipped": [{"model_id": "m", "verdict": "not_set_up",
+                                       "reason": "no such model file: /Users/x/m.gguf"}],
+                          "models": []})
+    assert "/Users/x" not in json.dumps(out)
+
+
+def test_help_does_not_print_the_key(monkeypatch, capsys):
+    monkeypatch.setenv("PHONON_API_KEY", "SECRET123")
+    monkeypatch.setattr("sys.argv", ["asr-bench", "--help"])
+    with pytest.raises(SystemExit):
+        asr_bench.main()
+    assert "SECRET123" not in capsys.readouterr().out

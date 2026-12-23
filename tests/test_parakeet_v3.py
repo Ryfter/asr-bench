@@ -34,7 +34,11 @@ def test_short_audio_or_other_model_does_not(model, secs):
 
 
 def test_timestamp_failure_falls_back_to_text():
-    assert nemo_runner.transcribe_asr(Asr(fail_timestamps=True), "a.wav") == ("plain text", False)
+    unified = "nvidia/parakeet-unified-en-0.6b"
+    asr = Asr(fail_timestamps=True)
+    assert nemo_runner.transcribe_asr(asr, "a.wav", unified) == ("plain text", False)
+    with pytest.raises(ValueError):
+        nemo_runner.transcribe_asr(asr, "a.wav", V3)
 
 
 @pytest.mark.parametrize("model_id", ["parakeet-tdt-0.6b-v3", "parakeet-unified-en-0.6b"])

@@ -40,7 +40,13 @@ def _duration(seconds: float) -> str:
     return f"{seconds / 3600:.1f} hours"
 
 
-def _stored(hardware: str, model_id: str, compute_type: str):
+# faster-whisper speed depends on batch size; its stored figures used 16 or more.
+_BATCHED = {"large-v3-turbo", "distil-large-v3.5"}
+
+
+def _stored(hardware: str, model_id: str, compute_type: str, batch_size: int):
+    if model_id in _BATCHED and batch_size < 16:
+        return None
     for row in REFERENCE:
         # exact class: "RTX 4090 Laptop GPU" is not an "RTX 4090"
         if row[0] == hardware and row[1] == model_id and row[2] == compute_type:
@@ -48,8 +54,8 @@ def _stored(hardware: str, model_id: str, compute_type: str):
     return None
 
 
-def _normal(result, hardware: str, compute_type: str) -> str:
-    row = _stored(hardware, result.model_id, compute_type)
+def _normal(result, hardware: str, compute_type: str, batch_size: int) -> str:
+    row = _stored(hardware, result.model_id, compute_type, batch_size)
     if row is None:
         return "nothing to compare with yet"
     if result.total_audio_sec < MIN_AUDIO_SECS:
@@ -73,7 +79,8 @@ def _rating(wer: float) -> str:
     return "needs heavy correction"
 
 
-def judgement_markdown(results: List, machine: dict, gold: bool, compute_type: str) -> str:
+def judgement_markdown(results: List, machine: dict, gold: bool, compute_type: str,
+                       batch_size: int = 1) -> str:
     done = [r for r in results if r.clips and r.engine != "nim"]
     if not done:
         return ""
@@ -97,7 +104,7 @@ def judgement_markdown(results: List, machine: dict, gold: bool, compute_type: s
         speed = r.aggregate_rtfx
         takes = _duration(FIFTY_MINUTES / speed) if speed > 0 else "unknown"
         row = (f"| {r.display.replace('|', '/')} | {takes} | "
-               f"{_normal(r, hardware, compute_type)} | {rank} |")
+               f"{_normal(r, hardware, compute_type, batch_size)} | {rank} |")
         if gold:
             row += f" {_rating(r.avg_wer)} |"
         out.append(row)

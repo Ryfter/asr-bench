@@ -1132,9 +1132,18 @@ def _reproducibility_command(args: argparse.Namespace, corpus_path: Path, result
             phonon_flags += f" --phonon-url {args.phonon_url}"
         if args.phonon_python:
             phonon_flags += f" --phonon-python {args.phonon_python}"
+    extra_flags = ""
+    if any(r.engine == "mlx-whisper" for r in results) and args.wtm_python:
+        extra_flags += f" --wtm-python {args.wtm_python}"
+    if any(r.engine == "audiocpp" for r in results):
+        extra_flags += f" --audiocpp {args.audiocpp}"
+        for value in args.audiocpp_model:
+            extra_flags += f" --audiocpp-model {value}"
+        if args.audiocpp_backend != "best":
+            extra_flags += f" --audiocpp-backend {args.audiocpp_backend}"
     return (f"python asr_bench.py --corpus '{corpus_path}' --models {','.join(args.models)} "
             f"--device {args.device} --compute-type {args.compute_type}"
-            f"{batch_flag}{beam_flag}{vad_flag}{nim_flag}{phonon_flags}")
+            f"{batch_flag}{beam_flag}{vad_flag}{nim_flag}{phonon_flags}{extra_flags}")
 
 
 def _fusion_output_paths(pairs: List["Pair"], profiles: List[str]) -> List[str]:
@@ -1816,7 +1825,7 @@ def main() -> int:
                     help="How to reach Phonon (auto: http when --phonon-url is given, else cli).")
     ap.add_argument("--phonon-url", default=None,
                     help="A running `fermion serve` (default http://127.0.0.1:8000 for http).")
-    ap.add_argument("--phonon-api-key", default=os.environ.get("PHONON_API_KEY"),
+    ap.add_argument("--phonon-api-key", default=None,
                     help="API key of that server (else PHONON_API_KEY). Never saved.")
     ap.add_argument("--phonon-python", default=None,
                     help="Python of the Phonon environment (auto-detects ./.venv-phonon).")
@@ -2079,7 +2088,7 @@ def main() -> int:
         wtm_python=args.wtm_python,
         phonon_transport=args.phonon_transport,
         phonon_url=args.phonon_url,
-        phonon_api_key=args.phonon_api_key,
+        phonon_api_key=args.phonon_api_key or os.environ.get("PHONON_API_KEY"),
         phonon_python=args.phonon_python,
         audiocpp=args.audiocpp,
         audiocpp_models=audiocpp.parse_model_args(args.audiocpp_model),
@@ -2116,7 +2125,7 @@ def main() -> int:
     # Not in the HTML report, which has its own winner card.
     judgement = judge.judgement_markdown(
         results, machine_info.machine_record(machine),
-        args.gold and not asr_detected, args.compute_type)
+        args.gold and not asr_detected, args.compute_type, args.batch_size)
     if judgement:
         md = md + "\n" + judgement
 
@@ -2160,6 +2169,9 @@ def main() -> int:
             engine = resolve_model_entry(model_id)["engine"]
             runtimes[model_id] = run_record.runtime_info(
                 engine, args.compute_type, fit.engine_python(engine, pythons))
+            if engine == "phonon" and make_phonon_adapter(
+                    cfg, resolve_model_entry(model_id)).name == "http":
+                runtimes[model_id]["version"] = None
             if engine == "audiocpp":
                 base_id = resolve_model_entry(model_id)["base_id"]
                 runtimes[model_id]["compression"] = audiocpp.quant_of(

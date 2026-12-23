@@ -44,3 +44,8 @@ def test_segment_to_dict_tuple():
 def test_segment_to_dict_open_end():
     d = wtm_runner._segment_to_dict((10.0, None, "tail"))
     assert d["start"] == 10.0 and d["end"] > 10.0
+
+
+def test_open_end_takes_the_next_start():
+    segs = wtm_runner._segments([(0.0, None, "a b"), (20.0, 25.0, "c"), (30.0, None, "d")])
+    assert segs[0]["end"] == 20.0 and segs[2]["end"] > 30.0

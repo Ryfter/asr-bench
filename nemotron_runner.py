@@ -41,7 +41,12 @@ def words_from_chunks(chunks) -> list:
 def run_nemotron(audio: str, model: str, device: str, use_mps: bool = False,
                  rttm=None) -> dict:
     import torch
-    from transformers import AutoModelForMultimodalLM, AutoProcessor
+    try:
+        from transformers import AutoModelForMultimodalLM, AutoProcessor
+        from transformers.models import nemotron3_5_transcribe  # noqa: F401
+    except ImportError as e:
+        raise RuntimeError("This model needs transformers 5.27 or newer. "
+                           f"Run: asr-bench setup hf ({e})") from e
 
     device = pick_device(torch, device, use_mps)
     if device == "cuda":

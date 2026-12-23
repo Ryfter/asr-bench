@@ -30,6 +30,15 @@ def _segment_to_dict(seg: Any) -> Dict[str, Any]:
     return {"start": start, "end": end, "text": text}
 
 
+def _segments(segs) -> list:
+    """An open end is the next segment's start; only the very last is guessed."""
+    out = [(s, _segment_to_dict(s)) for s in segs or []]
+    for (raw, seg), (_, following) in zip(out, out[1:]):
+        if raw[1] is None and following["start"] > seg["start"]:
+            seg["end"] = following["start"]
+    return [seg for _, seg in out if seg["text"]]
+
+
 def run_wtm(audio: str) -> Dict[str, Any]:
     import json
 
@@ -59,7 +68,7 @@ def run_wtm(audio: str) -> Dict[str, Any]:
             elapsed = time.time() - t0
         finally:
             os.chdir(cwd)
-    segments = [d for d in (_segment_to_dict(s) for s in segs or []) if d["text"]]
+    segments = _segments(segs)
     return {"text": " ".join(s["text"] for s in segments), "segments": segments,
             "words": [], "transcribe_sec": elapsed, "language": "en",
             "vram_peak_bytes": None}

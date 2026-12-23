@@ -77,9 +77,10 @@ class RunnerResult:
                    notes=list(d.get("notes") or []))
 
     def text(self) -> str:
-        if self.segments:
-            return " ".join(s.get("text", "").strip() for s in self.segments).strip()
-        return self.full_text.strip()
+        # The transcript, not the captions: words that could not be timed are in
+        # the first and not in the second.
+        return self.full_text.strip() or " ".join(
+            s.get("text", "").strip() for s in self.segments).strip()
 
     def has_timestamps(self) -> bool:
         return bool(self.segments)

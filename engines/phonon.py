@@ -82,8 +82,9 @@ def from_http_json(data: Dict) -> RunnerResult:
 class CliPhonon:
     name = "cli"
 
-    def __init__(self, python: str):
+    def __init__(self, python: str, cpu_only: bool = False):
         self.python = python
+        self.cpu_only = cpu_only  # --device cpu on a Mac
         self.force_cpu = False  # set once the Apple GPU path has failed
 
     def check(self, model: str) -> Tuple[bool, str]:
@@ -101,7 +102,7 @@ class CliPhonon:
 
             def run() -> RunnerResult:
                 env = dict(os.environ)
-                if self.force_cpu:
+                if self.force_cpu or self.cpu_only:
                     env["FERMION_DEVICE"] = "cpu"
                 return from_cli_json(run_json_subprocess(
                     cmd, timeout=_timeout(path), env=env, runner_name="fermion"))
@@ -203,7 +204,7 @@ def make_phonon_adapter(cfg: RunConfig, entry: Dict):
     python = venv_python("phonon", cfg.phonon_python)
     if not python:
         raise RuntimeError("Phonon is not set up. Run: asr-bench setup phonon")
-    return CliPhonon(python)
+    return CliPhonon(python, cpu_only=machine_info.is_apple_silicon() and not cfg.use_mps)
 
 
 class PhononEngine(RunnerEngine):

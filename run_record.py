@@ -92,6 +92,13 @@ def _pick(source: dict, keys) -> dict:
     return {k: source[k] for k in keys if k in source}
 
 
+def _skipped(item: dict) -> dict:
+    out = _pick(item, _SKIPPED_KEYS)
+    if out.get("verdict") == "not_set_up":  # the reason may quote a path
+        out["reason"] = "not set up on this computer"
+    return out
+
+
 def _hide_local_model(item: dict) -> dict:
     """'hf:/home/me/model' -> 'hf:local-model'. Hub ids like hf:org/name stay."""
     prefix, sep, name = str(item.get("model_id", "")).partition(":")
@@ -108,7 +115,7 @@ def shareable_copy(document: dict) -> dict:
     run = document.get("run", {})
     safe_run = _pick(run, _RUN_KEYS)
     safe_run["config"] = _pick(run.get("config", {}), _CONFIG_KEYS)
-    safe_run["skipped"] = [_hide_local_model(_pick(s, _SKIPPED_KEYS))
+    safe_run["skipped"] = [_hide_local_model(_skipped(s))
                            for s in run.get("skipped", [])]
     models = []
     for model in document.get("models", []):
