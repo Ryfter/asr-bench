@@ -176,3 +176,27 @@ def test_preflight_skips_only_the_unserved_model():
 
 def test_api_key_is_never_recorded():
     assert "secret" not in json.dumps(asr_bench._config_to_dict(_cfg(phonon_api_key="secret")))
+
+
+def test_apple_gpu_failure_retries_on_the_processor(tmp_path, monkeypatch):
+    envs = []
+
+    def fake(cmd, *, env, **kwargs):
+        envs.append(env.get("FERMION_DEVICE"))
+        if env.get("FERMION_DEVICE") != "cpu":
+            raise RuntimeError("fermion failed (1)")
+        return WORDS_CLI
+
+    monkeypatch.delenv("FERMION_DEVICE", raising=False)
+    monkeypatch.setattr(phonon, "run_json_subprocess", fake)
+    monkeypatch.setattr(phonon.machine_info, "is_apple_silicon", lambda: True)
+    audio = tmp_path / "a.wav"
+    audio.write_bytes(b"")
+    cli = phonon.CliPhonon("py")
+    res = cli.transcribe(audio, "phonon-2.5")
+    cli.transcribe(audio, "phonon-2.5")
+    assert envs == [None, "cpu", "cpu"]
+    assert any("processor" in n for n in res.notes)
+    monkeypatch.setattr(phonon.machine_info, "is_apple_silicon", lambda: False)
+    with pytest.raises(RuntimeError):
+        phonon.CliPhonon("py").transcribe(audio, "phonon-2.5")

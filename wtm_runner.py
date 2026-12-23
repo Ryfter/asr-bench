@@ -31,15 +31,31 @@ def _segment_to_dict(seg: Any) -> Dict[str, Any]:
 
 
 def run_wtm(audio: str) -> Dict[str, Any]:
-    from whisper_turbo import transcribe
+    import json
+
+    import mlx.core as mx
+    from huggingface_hub import snapshot_download
+    from whisper_turbo import Transcriber
 
     audio = os.path.abspath(audio)
+    # The package's transcribe() downloads and loads inside one call. Done here
+    # in the same steps so the timing is transcription only, as for other models.
+    path = snapshot_download(repo_id="openai/whisper-large-v3-turbo",
+                             allow_patterns=["config.json", "model.safetensors"])
+    with open(f"{path}/config.json") as f:
+        model = Transcriber(json.load(f))
+    weights = [(k.replace("embed_positions.weight", "positional_embedding"),
+                v.swapaxes(1, 2) if ("conv" in k and v.ndim == 3) else v)
+               for k, v in mx.load(f"{path}/model.safetensors").items()]
+    model.load_weights(weights, strict=False)
+    model.eval()
+    mx.eval(model)
     cwd = os.getcwd()
     with tempfile.TemporaryDirectory() as scratch:
         os.chdir(scratch)  # the package writes mel_filters.npz where it is run
         try:
             t0 = time.time()
-            _, segs = transcribe(audio, timestamps=True)
+            _, segs = model(path_audio=audio, multilingual=False, quick=False, timestamps=True)
             elapsed = time.time() - t0
         finally:
             os.chdir(cwd)

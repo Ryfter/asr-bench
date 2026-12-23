@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import urllib.error
 import urllib.request
@@ -21,6 +22,7 @@ from typing import Dict, List, Optional, Tuple
 
 from engines.base import RunConfig, decode_to_pcm16
 from engines.runner import RunnerEngine, RunnerResult, venv_python
+import machine_info
 from runner_json import run_json_subprocess
 
 DEFAULT_PHONON_URL = "http://127.0.0.1:8000"
@@ -82,6 +84,7 @@ class CliPhonon:
 
     def __init__(self, python: str):
         self.python = python
+        self.force_cpu = False  # set once the Apple GPU path has failed
 
     def check(self, model: str) -> Tuple[bool, str]:
         """Also fetches the weights, so the first clip is not timed with a download."""
@@ -95,8 +98,29 @@ class CliPhonon:
     def transcribe(self, audio: Path, model: str) -> RunnerResult:
         with as_wav(audio) as path:
             cmd = [self.python, "-m", "fermion.cli", "transcribe", model, str(path), "--json"]
-            return from_cli_json(run_json_subprocess(
-                cmd, timeout=_timeout(path), env=dict(os.environ), runner_name="fermion"))
+
+            def run() -> RunnerResult:
+                env = dict(os.environ)
+                if self.force_cpu:
+                    env["FERMION_DEVICE"] = "cpu"
+                return from_cli_json(run_json_subprocess(
+                    cmd, timeout=_timeout(path), env=env, runner_name="fermion"))
+
+            try:
+                res = run()
+            except RuntimeError as e:
+                # Phonon-2.5 crashed in Fermion's Apple GPU decoder (0.2.20 and
+                # 0.2.22) and ran on the processor. Say so in the results.
+                if self.force_cpu or os.environ.get("FERMION_DEVICE") or not (
+                        machine_info.is_apple_silicon() and model == "phonon-2.5"):
+                    raise
+                print(f"  WARNING: {model} failed on the Apple GPU, using the processor: {e}",
+                      file=sys.stderr)
+                self.force_cpu = True
+                res = run()
+            if self.force_cpu:
+                res.notes.append("The Apple GPU path failed, so it ran on the processor.")
+            return res
 
 
 class HttpPhonon:
