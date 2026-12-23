@@ -15,6 +15,8 @@ All heavy imports (torch/nemo) are INSIDE functions so the torch-free helpers
 """
 import argparse
 import os
+import sys
+import wave
 import time
 from typing import List
 
@@ -81,6 +83,40 @@ def _words_to_json(words) -> List[dict]:
     return out
 
 
+# Full attention runs out of memory on long recordings (v3's card: 24 minutes on
+# an 80 GB card), so these switch to local attention above 20 minutes.
+_LONG_AUDIO_MODELS = {"nvidia/parakeet-tdt-0.6b-v3", "nvidia/parakeet-unified-en-0.6b"}
+_LONG_AUDIO_SECS = 20 * 60
+
+
+def configure_long_audio(asr, model: str, seconds: float) -> None:
+    if model not in _LONG_AUDIO_MODELS or seconds <= _LONG_AUDIO_SECS:
+        return
+    try:
+        asr.change_attention_model(self_attention_model="rel_pos_local_attn",
+                                   att_context_size=[256, 256])
+    except Exception as e:
+        print(f"WARNING: could not switch to local attention: {e}", file=sys.stderr)
+
+
+def _wav_seconds(path: str) -> float:
+    try:
+        with wave.open(path, "rb") as f:
+            return f.getnframes() / f.getframerate()
+    except (OSError, EOFError, wave.Error):
+        return 0.0
+
+
+def transcribe_asr(asr, audio: str):
+    """(hypothesis, has timestamps). A model without them still gives its text."""
+    try:
+        return asr.transcribe([audio], timestamps=True)[0], True
+    except Exception as e:
+        print(f"WARNING: no timestamps from this model: {e}", file=sys.stderr)
+        hyp = asr.transcribe([audio])[0]
+        return hyp, False
+
+
 def run_nemo(audio: str, model: str, device: str, language: str = "en",
              chunk_len_secs: float = 40.0, max_new_tokens: int = 1024) -> dict:
     """Transcribe with NeMo. Branches: SALM (Canary-Qwen, chunked generate, text
@@ -144,14 +180,14 @@ def run_nemo(audio: str, model: str, device: str, language: str = "en",
         asr = nemo_asr.models.ASRModel.from_pretrained(model_name=model)
         if device == "cuda" and torch.cuda.is_available():
             asr = asr.to("cuda")
+        configure_long_audio(asr, model, _wav_seconds(audio))
         t0 = time.time()
-        out = asr.transcribe([audio], timestamps=True)
+        hyp, timed = transcribe_asr(asr, audio)
         transcribe_sec = time.time() - t0
-        hyp = out[0]
-        ts = getattr(hyp, "timestamp", {}) or {}
+        ts = (getattr(hyp, "timestamp", {}) or {}) if timed else {}
         segments = _segments_to_json(ts.get("segment"))
         words = _words_to_json(ts.get("word"))
-        text = getattr(hyp, "text", "") or " ".join(s["text"] for s in segments)
+        text = (hyp if isinstance(hyp, str) else getattr(hyp, "text", "")) or " ".join(s["text"] for s in segments)
         return {"text": text.strip(), "segments": segments, "words": words,
                 "transcribe_sec": transcribe_sec,
                 "vram_peak_bytes": _peak_vram_bytes(torch, device),

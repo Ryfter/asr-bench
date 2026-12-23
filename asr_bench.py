@@ -208,6 +208,15 @@ MODELS: Dict[str, Dict] = {
                   "cpu_ok": True, "measured": None,
                   "repos": ["distil-whisper/distil-large-v3.5-ct2"]},
     },
+    "large-v3-turbo-mlx": {
+        "engine": "mlx-whisper",
+        "display": "Whisper Large V3 Turbo (MLX)",
+        "params": "809M", "developer": "OpenAI", "languages": "en",
+        "notes": "whisper-turbo-mlx on the Apple GPU. Segment timestamps -> VTT.",
+        "needs": {"gpu_gib": 2.5, "ram_gib": 6, "download_gib": 1.6,
+                  "cpu_ok": False, "measured": None, "apple_silicon": True,
+                  "repos": ["openai/whisper-large-v3-turbo"]},
+    },
     "wav2vec2-large-960h": {
         "engine": "hf",
         "display": "Wav2Vec2 Large 960h",
@@ -268,6 +277,26 @@ MODELS: Dict[str, Dict] = {
         "needs": {"gpu_gib": 8.3, "ram_gib": 8, "download_gib": 2.5,
                   "cpu_ok": True, "measured": "RTX 5090",
                   "repos": ["nvidia/parakeet-tdt-0.6b-v2"]},
+    },
+    "parakeet-tdt-0.6b-v3": {
+        "engine": "nemo",
+        "display": "Parakeet TDT 0.6B v3 (NeMo)",
+        "params": "600M", "developer": "NVIDIA", "languages": "25 European languages",
+        "nemo_model": "nvidia/parakeet-tdt-0.6b-v3",
+        "notes": "NeMo. CC-BY-4.0. Word and segment timestamps -> VTT.",
+        "needs": {"gpu_gib": 8.3, "ram_gib": 8, "download_gib": 2.4,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["nvidia/parakeet-tdt-0.6b-v3"]},
+    },
+    "parakeet-unified-en-0.6b": {
+        "engine": "nemo",
+        "display": "Parakeet Unified EN 0.6B (NeMo)",
+        "params": "600M", "developer": "NVIDIA", "languages": "en",
+        "nemo_model": "nvidia/parakeet-unified-en-0.6b",
+        "notes": "NeMo. NVIDIA Open Model License. Text only if it gives no timestamps.",
+        "needs": {"gpu_gib": 8.3, "ram_gib": 8, "download_gib": 2.3,
+                  "cpu_ok": True, "measured": None,
+                  "repos": ["nvidia/parakeet-unified-en-0.6b"]},
     },
     "canary-qwen-2.5b": {
         "engine": "nemo",
@@ -1686,6 +1715,8 @@ def main() -> int:
     ap.add_argument("--hf-python", default=None,
                     help="Path to a 3.12 venv python with torch (cu128) + transformers "
                          "(subprocess adapter; auto-detects ./.venv-hf if omitted).")
+    ap.add_argument("--wtm-python", default=None,
+                    help="Python of the MLX Whisper environment (auto-detects ./.venv-wtm).")
     ap.add_argument("--diarize", action=argparse.BooleanOptionalAction, default=True,
                     help="Run pyannote speaker diarization for whisperx models (default on). "
                          "Without an HF token it warns and falls back to alignment-only.")
@@ -1832,7 +1863,8 @@ def main() -> int:
 
     machine = machine_info.detect_machine(fit.download_disk(), label=args.machine_label)
     machine.cpu_only = asked_device == "cpu"
-    pythons = {"whisperx": args.whisperx_python, "nemo": args.nemo_python, "hf": args.hf_python}
+    pythons = {"whisperx": args.whisperx_python, "nemo": args.nemo_python, "hf": args.hf_python,
+               "wtm": args.wtm_python}
     if device == "cpu" and machine.vram_bytes and not machine.nvml:
         print(f"WARNING: running on the processor. {fit.GPU_HINT}", file=sys.stderr)
     requested, skipped = fit.select_models(
@@ -1932,6 +1964,7 @@ def main() -> int:
         nemo_python=args.nemo_python,
         hf_python=args.hf_python,
         use_mps=use_mps,
+        wtm_python=args.wtm_python,
         diarize=args.diarize,
         hf_token=args.hf_token or os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN"),
         min_speakers=args.min_speakers,

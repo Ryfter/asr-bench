@@ -127,7 +127,7 @@ def test_py_launcher_without_312_is_explained(monkeypatch):
         asr_setup.find_python312("Windows")
 
 
-@pytest.mark.parametrize("family", asr_setup.FAMILIES)
+@pytest.mark.parametrize("family", ["whisperx", "nemo", "hf"])  # have a .ps1
 def test_setup_wrappers_start_without_python_312(family):
     text = (ROOT / f"setup_{family}_venv.ps1").read_text(encoding="utf-8")
     assert not re.search(r'py -3\.12 "', text)

@@ -52,6 +52,8 @@ def evaluate(entry: dict, m: MachineInfo, device: str, cached: bool = False) -> 
     systems = needs.get("systems")
     if systems and _system_of(m) not in systems:
         return Verdict("wont_fit", f"runs only on {', '.join(systems)}")
+    if needs.get("apple_silicon") and not m.apple_silicon:
+        return Verdict("wont_fit", "runs only on Apple silicon")
     if _disk_short(needs, m, cached):
         return Verdict("wont_fit", f"needs {needs['download_gib']} GiB of free disk, "
                                    f"you have {m.disk_free_bytes / _GIB:.1f}", "estimate")
@@ -229,11 +231,11 @@ def check_main(argv: List[str], models: dict) -> int:
         description="Which models fit this computer? Downloads and installs nothing.")
     ap.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     ap.add_argument("--machine-label", default=None, help="Name for this computer.")
-    for engine in ("whisperx", "nemo", "hf"):
+    for engine in ("whisperx", "nemo", "hf", "wtm"):
         ap.add_argument(f"--{engine}-python", default=None,
                         help=f"Your own {engine} environment, as for a benchmark run.")
     args = ap.parse_args(argv)
-    pythons = {e: getattr(args, f"{e}_python") for e in ("whisperx", "nemo", "hf")}
+    pythons = {e: getattr(args, f"{e}_python") for e in ("whisperx", "nemo", "hf", "wtm")}
     for engine, path in pythons.items():
         if path and not (Path(path).is_file() or shutil.which(path)):
             print(f"ERROR: --{engine}-python: no such file: {path}", file=sys.stderr)

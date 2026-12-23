@@ -23,3 +23,6 @@ ENGINES["hf"] = HFTransformersEngine
 
 from engines.cohere import CohereEngine  # noqa: E402
 ENGINES["cohere"] = CohereEngine
+
+from engines.mlx_whisper import MlxWhisperEngine  # noqa: E402
+ENGINES["mlx-whisper"] = MlxWhisperEngine
