@@ -428,6 +428,40 @@ asr-bench compare desktop.json laptop.json mac.json
 Each computer gets a column. A model a computer skipped says why, and you are warned if the
 recordings were not the same.
 
+## More models
+
+| Model ids | From | Set up with | Run on so far |
+|---|---|---|---|
+| `cohere-transcribe-2.0`, `cohere-transcribe-2.0-nano` | Cohere | `asr-bench setup hf` | Apple M4 |
+| `parakeet-tdt-0.6b-v3`, `parakeet-unified-en-0.6b` | NVIDIA | `asr-bench setup nemo` | Apple M4 (processor) |
+| `large-v3-turbo-mlx` (Apple silicon) | OpenAI weights, whisper-turbo-mlx | `asr-bench setup wtm` | Apple M4 |
+| `phonon-2.5`, `phonon-nano` (Nano: Apple silicon) | Fermion Research | `asr-bench setup phonon` | Apple M4 |
+| `vibevoice-asr` (labels speakers) | Microsoft | `asr-bench setup hf` | **not yet** (test run on Apple M4 unfinished) |
+| `nemotron-3.5-transcribe` (labels speakers) | NVIDIA | `asr-bench setup hf` | **nobody yet** (built for an 80 GB H100) |
+| `<model>@audiocpp` | 0xShug0's audio.cpp | you install it | Apple M4, Cohere Nano |
+
+None of these new routes has been run on Windows or CUDA. "Run on" means a short
+synthetic clip went through end to end; it says nothing about accuracy.
+
+```bash
+asr-bench --models cohere-transcribe-2.0,cohere-transcribe-2.0-nano
+
+# Phonon through a server you started yourself
+fermion serve phonon-2.5
+asr-bench --models phonon-2.5 --phonon-url http://127.0.0.1:8000
+
+# A model through audio.cpp, with a model file you downloaded
+asr-bench --models cohere-transcribe-2.0-nano@audiocpp \
+  --audiocpp /path/to/audiocpp_cli --audiocpp-model /path/to/model-q8_0.gguf
+```
+
+- Phonon-2.5 crashed on the M4's GPU inside Fermion's decoder, so asr-bench retries on the
+  processor and says so in the results. For a server, start it with `FERMION_DEVICE=cpu`.
+- Phonon-Nano is under the Fermion Community License, which limits large organizations.
+- The report now ends with **What this means for your computer**: how long a 50-minute
+  recording would take, whether that speed is normal where a figure is stored, a ranking,
+  and a recommendation. A good/bad rating appears only with `--gold`.
+
 ## What's in the box
 
 ```
@@ -615,3 +649,14 @@ to add new engines. Each engine needs a wrapper that exposes
 - [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/) — GPU memory tracking
 - [Ollama](https://ollama.ai) — optional local LLM backend for fusion
 - Morris, Maier & Green (2004) — MER and WIL metric definitions
+
+Models and runtimes, with what asr-bench does differently: it only calls them and compares
+them on your audio, and bundles none of their code or weights.
+
+- Cohere, [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) and [Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (December 2026, Apache 2.0)
+- NVIDIA, [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC-BY-4.0), [Parakeet unified en 0.6B](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) (NVIDIA Open Model License), [Nemotron 3.5 Transcribe](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B) (2026-10-28, OpenMDW-1.1)
+- Microsoft, [VibeVoice-ASR](https://huggingface.co/microsoft/VibeVoice-ASR) (MIT)
+- Fermion Research, [Phonon](https://github.com/fermionresearch/phonon) (Apache-2.0); [Phonon-2.5](https://huggingface.co/FermionResearch/Phonon-2.5) weights CC-BY-4.0, [Phonon-Nano](https://huggingface.co/FermionResearch/Phonon-Nano) under the Fermion Community License
+- Josef Albers, [whisper-turbo-mlx](https://github.com/JosefAlbers/whisper-turbo-mlx) (MIT)
+- 0xShug0, [audio.cpp](https://github.com/0xShug0/audio.cpp) (Apache-2.0)
+- Sam Witteveen, ["Cohere Transcribe 2"](https://www.youtube.com/watch?v=xS8Ff7uLJTE) (2026-12-20), a video that prompted adding Cohere next
