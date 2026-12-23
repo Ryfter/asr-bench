@@ -526,6 +526,11 @@ class RunConfig:
     use_mps: bool = False
     # mlx-whisper only
     wtm_python: Optional[str] = None
+    # phonon only
+    phonon_transport: str = "auto"
+    phonon_url: Optional[str] = None
+    phonon_api_key: Optional[str] = None
+    phonon_python: Optional[str] = None
 
 
 class Engine(ABC):

@@ -59,6 +59,7 @@ class RunnerResult:
     speakers: List[str] = field(default_factory=list)
     der: Optional[float] = None
     notes: List[str] = field(default_factory=list)
+    truncated: bool = False
 
     @classmethod
     def from_dict(cls, d: Dict) -> "RunnerResult":

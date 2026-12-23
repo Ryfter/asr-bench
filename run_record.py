@@ -12,7 +12,8 @@ from typing import Dict, Optional
 _PACKAGES = {"faster-whisper": "faster-whisper", "whisperx": "whisperx",
              "nemo": "nemo_toolkit", "hf": "transformers",
              "cohere": "transformers", "vibevoice": "transformers",
-             "nemotron": "transformers", "mlx-whisper": "whisper-turbo-mlx"}
+             "nemotron": "transformers", "mlx-whisper": "whisper-turbo-mlx",
+             "phonon": "fermion-research"}
 
 
 def audio_digests(pairs) -> Dict[str, str]:

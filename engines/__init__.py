@@ -26,3 +26,6 @@ ENGINES["cohere"] = CohereEngine
 
 from engines.mlx_whisper import MlxWhisperEngine  # noqa: E402
 ENGINES["mlx-whisper"] = MlxWhisperEngine
+
+from engines.phonon import PhononEngine  # noqa: E402
+ENGINES["phonon"] = PhononEngine

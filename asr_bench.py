@@ -140,6 +140,7 @@ import machine_info  # noqa: E402
 import run_record  # noqa: E402
 from markdown_table import md_escape as _md_escape, md_row as _md_row  # noqa: E402
 from whisperx_runner import DEFAULT_DIARIZE_MODEL  # noqa: E402
+from engines.phonon import make_phonon_adapter  # noqa: E402
 from engines.hf import (  # noqa: E402,F401
     HFResult, HFAdapter, FakeHFAdapter, SubprocessHF,
     make_hf_adapter, _default_hf_python, HFTransformersEngine,
@@ -216,6 +217,24 @@ MODELS: Dict[str, Dict] = {
         "needs": {"gpu_gib": 2.5, "ram_gib": 6, "download_gib": 1.6,
                   "cpu_ok": False, "measured": None, "apple_silicon": True,
                   "repos": ["openai/whisper-large-v3-turbo"]},
+    },
+    "phonon-2.5": {
+        "engine": "phonon",
+        "display": "Phonon-2.5",
+        "params": "600M", "developer": "Fermion Research", "languages": "25 languages",
+        "notes": "Weights CC-BY-4.0, from NVIDIA parakeet-tdt-0.6b-v3.",
+        "needs": {"gpu_gib": 2, "ram_gib": 2, "download_gib": 0.16, "cpu_ok": True,
+                  "measured": None, "repos": ["FermionResearch/Phonon-2.5"]},
+    },
+    "phonon-nano": {
+        "engine": "phonon",
+        "display": "Phonon-Nano",
+        "params": "—", "developer": "Fermion Research", "languages": "en",
+        "notes": "Fermion Community License (limits large organizations).",
+        "cli_only": True,
+        "needs": {"gpu_gib": 1, "ram_gib": 1, "download_gib": 0.01, "cpu_ok": True,
+                  "measured": None, "apple_silicon": True,
+                  "repos": ["FermionResearch/Phonon-Nano"]},
     },
     "wav2vec2-large-960h": {
         "engine": "hf",
@@ -1072,9 +1091,17 @@ def _reproducibility_command(args: argparse.Namespace, corpus_path: Path, result
         nim_flag = f" --nim-url {args.nim_url} --nim-language {args.nim_language}"
         if args.nim_model:
             nim_flag += f" --nim-model {args.nim_model}"
+    phonon_flags = ""
+    if any(r.engine == "phonon" for r in results):
+        if args.phonon_transport != "auto":
+            phonon_flags += f" --phonon-transport {args.phonon_transport}"
+        if args.phonon_url:
+            phonon_flags += f" --phonon-url {args.phonon_url}"
+        if args.phonon_python:
+            phonon_flags += f" --phonon-python {args.phonon_python}"
     return (f"python asr_bench.py --corpus '{corpus_path}' --models {','.join(args.models)} "
             f"--device {args.device} --compute-type {args.compute_type}"
-            f"{batch_flag}{beam_flag}{vad_flag}{nim_flag}")
+            f"{batch_flag}{beam_flag}{vad_flag}{nim_flag}{phonon_flags}")
 
 
 def _fusion_output_paths(pairs: List["Pair"], profiles: List[str]) -> List[str]:
@@ -1143,7 +1170,9 @@ def _config_to_dict(cfg: "RunConfig") -> Dict:
         "nim_url": cfg.nim_url, "nim_model": cfg.nim_model,
         "nim_language": cfg.nim_language, "nim_ssl": cfg.nim_ssl,
         "whisperx_python": cfg.whisperx_python, "nemo_python": cfg.nemo_python,
-        "hf_python": cfg.hf_python,
+        "hf_python": cfg.hf_python, "wtm_python": cfg.wtm_python,
+        "phonon_transport": cfg.phonon_transport, "phonon_url": cfg.phonon_url,
+        "phonon_python": cfg.phonon_python,
         "diarize": cfg.diarize,
         "min_speakers": cfg.min_speakers, "max_speakers": cfg.max_speakers,
     }
@@ -1282,9 +1311,18 @@ def render_markdown(
         lines.append("")
 
     # ---- Engines note: explain metric-fidelity differences when NIM is present ----
-    if any(r.engine == "nim" for r in results):
+    has_nim = any(r.engine == "nim" for r in results)
+    has_phonon = any(r.engine == "phonon" for r in results)
+    if has_nim or has_phonon:
         lines.append("## Engines in this run")
         lines.append("")
+    if has_phonon:
+        nano = any(r.model_id == "phonon-nano" for r in results)
+        lines.append(
+            "**Phonon** does not report GPU memory, and its RTFx is decode time only."
+            + (" Phonon-Nano is under the Fermion Community License." if nano else ""))
+        lines.append("")
+    if has_nim:
         lines.append(
             "This run mixes engine families. The in-process **faster-whisper** engine "
             "returns the fuller, more directly-comparable set of readings: a per-clip "
@@ -1622,6 +1660,27 @@ def _save_html_report(results, args, corpus: Path, gold_label: str,
     print(f"Saved HTML report to {html_path}")
 
 
+def _phonon_preflight(requested: List[str], cfg: "RunConfig", skipped: List[Dict]) -> List[str]:
+    """Drop (and record) a Phonon model that cannot be served or downloaded."""
+    keep: List[str] = []
+    for model_id in requested:
+        entry = resolve_model_entry(model_id)
+        if entry["engine"] != "phonon":
+            keep.append(model_id)
+            continue
+        try:
+            ok, why = make_phonon_adapter(cfg, entry).check(model_id)
+        except (RuntimeError, ValueError) as e:
+            ok, why = False, str(e)
+        if ok:
+            keep.append(model_id)
+            continue
+        print(f"WARNING: skipping {model_id}: {why}", file=sys.stderr)
+        skipped.append({"model_id": model_id, "display": entry["display"],
+                        "verdict": "not_set_up", "reason": why})
+    return keep
+
+
 def main() -> int:
     argv = sys.argv[1:]
     if argv and argv[0] == "compare":
@@ -1717,6 +1776,14 @@ def main() -> int:
                          "(subprocess adapter; auto-detects ./.venv-hf if omitted).")
     ap.add_argument("--wtm-python", default=None,
                     help="Python of the MLX Whisper environment (auto-detects ./.venv-wtm).")
+    ap.add_argument("--phonon-transport", choices=["auto", "http", "cli"], default="auto",
+                    help="How to reach Phonon (auto: http when --phonon-url is given, else cli).")
+    ap.add_argument("--phonon-url", default=None,
+                    help="A running `fermion serve` (default http://127.0.0.1:8000 for http).")
+    ap.add_argument("--phonon-api-key", default=os.environ.get("PHONON_API_KEY"),
+                    help="API key of that server (else PHONON_API_KEY). Never saved.")
+    ap.add_argument("--phonon-python", default=None,
+                    help="Python of the Phonon environment (auto-detects ./.venv-phonon).")
     ap.add_argument("--diarize", action=argparse.BooleanOptionalAction, default=True,
                     help="Run pyannote speaker diarization for whisperx models (default on). "
                          "Without an HF token it warns and falls back to alignment-only.")
@@ -1864,12 +1931,16 @@ def main() -> int:
     machine = machine_info.detect_machine(fit.download_disk(), label=args.machine_label)
     machine.cpu_only = asked_device == "cpu"
     pythons = {"whisperx": args.whisperx_python, "nemo": args.nemo_python, "hf": args.hf_python,
-               "wtm": args.wtm_python}
+               "wtm": args.wtm_python, "phonon": args.phonon_python}
+    # A server the user pointed at needs no local environment.
+    over_http = args.phonon_transport == "http" or (
+        args.phonon_transport == "auto" and bool(args.phonon_url))
+    servers = frozenset({"phonon"}) if over_http else frozenset()
     if device == "cpu" and machine.vram_bytes and not machine.nvml:
         print(f"WARNING: running on the processor. {fit.GPU_HINT}", file=sys.stderr)
     requested, skipped = fit.select_models(
         requested if explicit else None, MODELS, machine, device, pythons,
-        args.force, resolve_model_entry)
+        args.force, resolve_model_entry, servers=servers)
     for item in skipped:
         print(f"WARNING: skipping {item['model_id']}: {item['reason']}"
               f"{fit.skip_hint(item, explicit)}", file=sys.stderr)
@@ -1965,6 +2036,10 @@ def main() -> int:
         hf_python=args.hf_python,
         use_mps=use_mps,
         wtm_python=args.wtm_python,
+        phonon_transport=args.phonon_transport,
+        phonon_url=args.phonon_url,
+        phonon_api_key=args.phonon_api_key,
+        phonon_python=args.phonon_python,
         diarize=args.diarize,
         hf_token=args.hf_token or os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN"),
         min_speakers=args.min_speakers,
@@ -1974,6 +2049,12 @@ def main() -> int:
     note = fit.download_note([resolve_model_entry(m) for m in requested])
     if note:
         print(note, flush=True)
+
+    requested = _phonon_preflight(requested, cfg, skipped)
+    if not requested:
+        print("ERROR: no runnable models left. See `asr-bench check`.", file=sys.stderr)
+        return 2
+    args.models = requested
 
     results: List[ModelResult] = []
     for model_id in requested:

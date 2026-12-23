@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-FAMILIES = ("whisperx", "nemo", "hf", "wtm")
+FAMILIES = ("whisperx", "nemo", "hf", "wtm", "phonon")
 
 _PACKAGES = {
     "whisperx": ["whisperx"],
@@ -21,9 +21,11 @@ _PACKAGES = {
     "hf": ["transformers>=5.27", "soundfile", "librosa", "accelerate", "sentencepiece",
            "pyannote.metrics"],
     "wtm": ["whisper-turbo-mlx"],
+    "phonon": ["fermion-research"],
 }
 _REPORTED = {"whisperx": "whisperx", "nemo": "nemo_toolkit", "hf": "transformers",
-             "wtm": "whisper-turbo-mlx"}
+             "wtm": "whisper-turbo-mlx",
+             "phonon": "fermion-research"}
 _TORCH_INDEX = "https://download.pytorch.org/whl/"
 
 
@@ -63,6 +65,14 @@ def setup_steps(family: str, system: str, cuda_index: str, root: Path,
                f"print('{_REPORTED[family]}', m.version('{_REPORTED[family]}'))"]
     if family == "wtm":  # MLX: no torch, Apple only
         return [venv, pip + ["--upgrade", "pip"], pip + _PACKAGES[family], version]
+    if family == "phonon":  # processor or MLX; no CUDA build
+        torch = pip + ["torch"]
+        if system == "Linux":
+            torch += ["--index-url", _TORCH_INDEX + "cpu"]
+        package = "fermion-research"
+        if system == "Darwin" and platform.machine() == "arm64":
+            package += "[mlx]"
+        return [venv, pip + ["--upgrade", "pip"], torch, pip + [package], version]
     # torch FIRST: a bare install of the family package can pull the CPU-only
     # torch wheel on Windows and then run on the processor without saying so.
     torch = pip + ["torch", "torchvision", "torchaudio"]

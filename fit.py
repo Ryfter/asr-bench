@@ -68,6 +68,8 @@ def evaluate(entry: dict, m: MachineInfo, device: str, cached: bool = False) -> 
         on_cpu = m.cpu_only or entry.get("engine") not in MPS_ENGINES
     else:
         on_cpu = device == "cpu"
+    # Phonon runs on the processor on a PC, and in shared memory on a Mac.
+    on_cpu = on_cpu or entry.get("engine") == "phonon"
     if on_cpu:
         if not needs["cpu_ok"]:
             if m.vram_bytes and not m.nvml:
@@ -130,9 +132,10 @@ def engine_python(engine: str, pythons: Dict[str, Optional[str]]) -> Optional[st
     return default() if default else None
 
 
-def is_set_up(engine: str, pythons: Dict[str, Optional[str]]) -> bool:
+def is_set_up(engine: str, pythons: Dict[str, Optional[str]],
+              servers: frozenset = frozenset()) -> bool:
     """Is this engine's environment there? Nothing is installed by asking."""
-    if engine not in ENGINE_FAMILY:
+    if engine not in ENGINE_FAMILY or engine in servers:
         return True
     if engine_python(engine, pythons):
         return True
@@ -141,7 +144,8 @@ def is_set_up(engine: str, pythons: Dict[str, Optional[str]]) -> bool:
 
 def select_models(requested: Optional[List[str]], models: dict, m: MachineInfo,
                   device: str, pythons: Dict[str, Optional[str]], force: bool,
-                  resolve: Callable[[str], dict]) -> Tuple[List[str], List[dict]]:
+                  resolve: Callable[[str], dict],
+                  servers: frozenset = frozenset()) -> Tuple[List[str], List[dict]]:
     """(ids to run, skipped). requested=None means the user named no models."""
     ids = requested
     if ids is None:
@@ -158,7 +162,7 @@ def select_models(requested: Optional[List[str]], models: dict, m: MachineInfo,
                 verdict = v.status
         elif v.status == "wont_fit" and not force:
             verdict = "wont_fit"
-        if verdict is None and not is_set_up(entry["engine"], pythons):
+        if verdict is None and not is_set_up(entry["engine"], pythons, servers):
             verdict = "not_set_up"
             engine = entry["engine"]
             family = ENGINE_FAMILY[engine]
@@ -237,11 +241,11 @@ def check_main(argv: List[str], models: dict) -> int:
         description="Which models fit this computer? Downloads and installs nothing.")
     ap.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     ap.add_argument("--machine-label", default=None, help="Name for this computer.")
-    for engine in ("whisperx", "nemo", "hf", "wtm"):
+    for engine in ("whisperx", "nemo", "hf", "wtm", "phonon"):
         ap.add_argument(f"--{engine}-python", default=None,
                         help=f"Your own {engine} environment, as for a benchmark run.")
     args = ap.parse_args(argv)
-    pythons = {e: getattr(args, f"{e}_python") for e in ("whisperx", "nemo", "hf", "wtm")}
+    pythons = {e: getattr(args, f"{e}_python") for e in ("whisperx", "nemo", "hf", "wtm", "phonon")}
     for engine, path in pythons.items():
         if path and not (Path(path).is_file() or shutil.which(path)):
             print(f"ERROR: --{engine}-python: no such file: {path}", file=sys.stderr)
